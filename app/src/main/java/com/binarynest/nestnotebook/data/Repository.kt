@@ -12,6 +12,7 @@ import com.binarynest.nestnotebook.core.ChatMessage
 import com.binarynest.nestnotebook.core.Folder
 import com.binarynest.nestnotebook.core.HomeRecording
 import com.binarynest.nestnotebook.core.HomeTask
+import com.binarynest.nestnotebook.core.MarkdownLite
 import com.binarynest.nestnotebook.core.Note
 import com.binarynest.nestnotebook.core.Notebook
 import com.binarynest.nestnotebook.core.Recording
@@ -495,7 +496,8 @@ class Repository(context: Context) {
             SearchHit(c.getLong(0), c.getLong(1), c.getInt(2), null, c.getString(3), c.getString(4), c.getLong(5), c.getLong(6))
         }
         val inNotes = list(Schema.SEARCH_NOTES, query) { c ->
-            SearchHit(c.getLong(0), null, null, c.getLong(1), c.getString(2), c.getString(3).take(300), null, c.getLong(4))
+            val preview = SearchText.excerpt(MarkdownLite.plain(c.getString(3)), input).take(300)
+            SearchHit(c.getLong(0), null, null, c.getLong(1), c.getString(2), preview, null, c.getLong(4))
         }
         return inTranscripts + inNotes
     }

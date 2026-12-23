@@ -48,6 +48,20 @@ object MarkdownLite {
         return blocks
     }
 
+    private val spaces = Regex("""\s+""")
+    private val gapBeforeMark = Regex(""" +([.,;:!?])""")
+
+    /** The words of a note on one line, without symbols and citations, for a preview. */
+    fun plain(text: String): String = parse(text).joinToString(" ") { block ->
+        val words = block.inlines.joinToString("") { if (it is Inline.Plain) it.text else " " }
+            .replace(spaces, " ").replace(gapBeforeMark, "$1").trim()
+        when {
+            block.kind == MdBlock.Kind.HEADING && words.lastOrNull()?.isLetterOrDigit() == true -> "$words:"
+            block.kind == MdBlock.Kind.LIST_ITEM -> "${block.marker} $words"
+            else -> words
+        }
+    }.trim()
+
     private fun indent(spaces: String) = (spaces.replace("\t", "  ").length / 2).coerceAtMost(3)
 
     private fun inlines(text: String): List<Inline> {

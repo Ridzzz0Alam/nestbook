@@ -139,4 +139,14 @@ class TextLogicTest {
         assertEquals("the exam", SearchText.excerpt("the exam", "exam"))
         assertEquals("…exam", SearchText.excerpt("x".repeat(100) + " exam", "exam"))
     }
+
+    @Test
+    fun previewOfANoteHasNoSymbols() {
+        val note = "## Overview\nA test helps you **decide** [r1-0].\n\n### Why?\n- It is *not* `chance` [r1-4, n2]\n2. Larger sample"
+        assertEquals("Overview: A test helps you decide. Why? • It is not chance 2. Larger sample", MarkdownLite.plain(note))
+        assertEquals("2 * 3 = 6 and [see page 4]", MarkdownLite.plain("2 * 3 = 6\nand [see page 4]"))
+        assertEquals("", MarkdownLite.plain(" \n"))
+        val late = SearchText.excerpt(MarkdownLite.plain("# Notes\n" + "- filler text\n".repeat(60) + "- the **exam** [r1-2]"), "exam")
+        assertEquals(true, late.startsWith("…") && late.endsWith("• the exam") && late.length < 80)
+    }
 }
