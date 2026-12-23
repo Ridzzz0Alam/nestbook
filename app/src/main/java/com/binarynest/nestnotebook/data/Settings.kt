@@ -8,6 +8,7 @@ import com.binarynest.nestnotebook.core.LlmProvider
 import com.binarynest.nestnotebook.core.ProviderPreset
 import java.security.GeneralSecurityException
 import java.security.KeyStore
+import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -58,6 +59,15 @@ private object Vault {
 }
 
 enum class ThemeChoice(val label: String) { SYSTEM("Same as phone"), LIGHT("Light"), DARK("Dark") }
+
+/** [email] is null while backup is off. [restored] is the result of the last restore, until it was read. */
+data class BackupState(
+    val email: String? = null,
+    val lastAt: Long = 0,
+    val problem: String? = null,
+    val restored: String? = null,
+    val wifiOnly: Boolean = true,
+)
 
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -124,6 +134,39 @@ class Settings(context: Context) {
     var trashDays: Int
         get() = prefs.getInt("trash_days", 30)
         set(value) = prefs.edit().putInt("trash_days", value).apply()
+
+    private val mutableBackup = MutableStateFlow(
+        BackupState(
+            prefs.getString("backup_email", null), prefs.getLong("backup_last", 0), prefs.getString("backup_problem", null),
+            prefs.getString("backup_restored", null), prefs.getBoolean("backup_wifi_only", true),
+        ),
+    )
+    val backup: StateFlow<BackupState> = mutableBackup.asStateFlow()
+
+    @Synchronized
+    fun updateBackup(change: (BackupState) -> BackupState) {
+        val new = change(mutableBackup.value)
+        prefs.edit().putString("backup_email", new.email).putLong("backup_last", new.lastAt).putString("backup_problem", new.problem)
+            .putString("backup_restored", new.restored).putBoolean("backup_wifi_only", new.wifiOnly).apply()
+        mutableBackup.value = new
+    }
+
+    /** Tells this installation's backup apart from those of other phones. */
+    val backupInstall: String
+        @Synchronized get() = prefs.getString("backup_install", null)
+            ?: UUID.randomUUID().toString().also { prefs.edit().putString("backup_install", it).apply() }
+
+    /** Sound files deleted for good, which the next backup takes out of Drive. */
+    @Synchronized
+    fun removedAudio(): Set<String> = prefs.getStringSet("backup_removed", null).orEmpty().toSet()
+
+    @Synchronized
+    fun rememberRemovedAudio(names: List<String>) {
+        if (backup.value.email != null && names.isNotEmpty()) prefs.edit().putStringSet("backup_removed", removedAudio() + names).apply()
+    }
+
+    @Synchronized
+    fun forgetRemovedAudio(names: Set<String>) = prefs.edit().putStringSet("backup_removed", removedAudio() - names).apply()
 
     /** Newest first. */
     val recentSearches: List<String>

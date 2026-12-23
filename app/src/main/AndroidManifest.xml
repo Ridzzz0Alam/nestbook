@@ -12,7 +12,7 @@
 
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
-    <!-- No backup: recordings and transcripts should not be copied to a cloud account unasked. -->
+    <!-- No Android backup: Nest has its own, which only runs after the person signs in to Google Drive. -->
     <application
         android:name=".NestApp"
         android:allowBackup="false"

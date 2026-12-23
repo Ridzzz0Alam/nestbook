@@ -23,5 +23,16 @@ object Citations {
             }
         }
 
+    private val number = Regex("""([rn])(\d{1,18})""")
+
+    /** Points citations at new numbers. What has no new number becomes 0, which nothing has, so it can't point at something else. */
+    fun renumber(text: String, recording: (Long) -> Long?, note: (Long) -> Long?): String =
+        group.replace(text) { cited ->
+            number.replace(cited.value) { m ->
+                val (kind, old) = m.destructured
+                kind + ((if (kind == "r") recording(old.toLong()) else note(old.toLong())) ?: 0)
+            }
+        }
+
     fun all(text: String): Set<SourceRef> = group.findAll(text).flatMap { refs(it.value) }.toSet()
 }

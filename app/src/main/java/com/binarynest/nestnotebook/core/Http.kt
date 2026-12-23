@@ -105,7 +105,7 @@ object Http {
         }
     }
 
-    private fun open(url: String, headers: Map<String, String>, readTimeout: Int): HttpURLConnection {
+    internal fun open(url: String, headers: Map<String, String>, readTimeout: Int): HttpURLConnection {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = CONNECT_TIMEOUT_MS
         conn.readTimeout = readTimeout

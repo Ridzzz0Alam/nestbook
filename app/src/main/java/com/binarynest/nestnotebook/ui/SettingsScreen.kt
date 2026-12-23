@@ -59,7 +59,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The pages behind the rows on the settings screen. */
-enum class SettingsPage { THEME, SKIP, TRANSCRIPTION, AI, PROVIDER, STORAGE, TRASH }
+enum class SettingsPage { THEME, SKIP, TRANSCRIPTION, AI, PROVIDER, STORAGE, TRASH, BACKUP }
 
 @Composable
 fun SettingsScreen(nav: Navigator) {
@@ -67,6 +67,7 @@ fun SettingsScreen(nav: Navigator) {
     val settings = context.nest.settings
     val theme by settings.theme.collectAsStateWithLifecycle()
     val use by rememberQuery { storageUse() }
+    val backup by settings.backup.collectAsStateWithLifecycle()
     var notify by remember { mutableStateOf(settings.notifyTranscript) }
     // Read again each time this screen is shown, so they are current after a visit to a page.
     val hasScribeKey = remember { settings.scribeKey.isNotEmpty() }
@@ -101,6 +102,11 @@ fun SettingsScreen(nav: Navigator) {
         SectionBand("Storage")
         RowGroup(
             {
+                LinkRow("Google Drive backup", if (backup.email == null) "Off" else if (backup.problem != null) "Needs attention" else "On") {
+                    nav.settings(SettingsPage.BACKUP)
+                }
+            },
+            {
                 LinkRow("Recordings on this phone", use?.let { Formatter.formatShortFileSize(context, it.recordings) }) {
                     nav.settings(SettingsPage.STORAGE)
                 }
@@ -111,8 +117,8 @@ fun SettingsScreen(nav: Navigator) {
         SectionBand("Help")
         RowGroup({ LinkRow("Show the tour again") { nav.tour() } })
         NoteBand(
-            "Keys are encrypted with Android Keystore and stay on this phone. Recordings go only to ElevenLabs, and transcripts " +
-                "and notes only to the AI provider you choose here, when you ask for it.",
+            "Keys are encrypted with Android Keystore and stay on this phone. Recordings go to ElevenLabs, and transcripts and notes " +
+                "to the AI provider you choose here, when you ask for it. With backup on, copies also go to your own Google Drive.",
         )
     }
 }
@@ -178,6 +184,7 @@ fun SettingsPageScreen(page: SettingsPage, nav: Navigator) {
         }
         SettingsPage.AI -> AiPage(nav)
         SettingsPage.STORAGE -> StoragePage(nav)
+        SettingsPage.BACKUP -> BackupPage(nav)
     }
 }
 
@@ -230,7 +237,7 @@ private fun StoragePage(nav: Navigator) {
     val context = LocalContext.current
     val use by rememberQuery { storageUse() }
     SettingsList("Storage", nav) {
-        DetailBlock("On this phone", "Recordings take the most space. There is no backup, so export what matters before you delete it.")
+        DetailBlock("On this phone", "Recordings take the most space. What you delete here for good also leaves your backup.")
         use?.let { u ->
             RowGroup(
                 { ValueRow("Recordings", Formatter.formatShortFileSize(context, u.recordings)) },

@@ -6,6 +6,8 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.binarynest.nestnotebook.core.ActionItem
+import com.binarynest.nestnotebook.core.Backup
+import com.binarynest.nestnotebook.core.BackupSummary
 import com.binarynest.nestnotebook.core.ChatMessage
 import com.binarynest.nestnotebook.core.Folder
 import com.binarynest.nestnotebook.core.HomeRecording
@@ -14,12 +16,14 @@ import com.binarynest.nestnotebook.core.Note
 import com.binarynest.nestnotebook.core.Notebook
 import com.binarynest.nestnotebook.core.Recording
 import com.binarynest.nestnotebook.core.RecordingStatus
+import com.binarynest.nestnotebook.core.RestoreCount
 import com.binarynest.nestnotebook.core.Schema
 import com.binarynest.nestnotebook.core.SearchHit
 import com.binarynest.nestnotebook.core.SearchText
 import com.binarynest.nestnotebook.core.Segment
 import com.binarynest.nestnotebook.core.SegmentAnnotation
 import com.binarynest.nestnotebook.core.SourceRef
+import com.binarynest.nestnotebook.core.Sql
 import com.binarynest.nestnotebook.core.StorageUse
 import com.binarynest.nestnotebook.core.Task
 import com.binarynest.nestnotebook.core.TaskSource
@@ -31,6 +35,8 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -54,6 +60,17 @@ class Repository(context: Context) {
     private val helper = Db(context)
     private val db get() = helper.writableDatabase
     private val changes = MutableStateFlow(0L)
+
+    /** Goes up with every change. */
+    val version: StateFlow<Long> = changes.asStateFlow()
+
+    /** Gets the names of sound files that were deleted for good. */
+    var onAudioRemoved: (List<String>) -> Unit = {}
+
+    private fun deleteAudio(paths: List<String>) {
+        paths.forEach { File(it).delete() }
+        onAudioRemoved(paths.map { File(it).name })
+    }
 
     val audioDir: File = File(context.filesDir, "audio").apply { mkdirs() }
 
@@ -113,7 +130,7 @@ class Repository(context: Context) {
     private fun deleteNotebookForever(id: Long) {
         val files = list("$recordingColumns WHERE notebook_id = ?", id, read = readRecording).map { it.filePath }
         db.delete("notebooks", "id = ?", arrayOf(id.toString()))
-        files.forEach { File(it).delete() }
+        deleteAudio(files)
         changed()
     }
 
@@ -176,7 +193,7 @@ class Repository(context: Context) {
     private fun deleteRecordingForever(id: Long) {
         val path = recording(id)?.filePath
         db.delete("recordings", "id = ?", arrayOf(id.toString()))
-        path?.let { File(it).delete() }
+        path?.let { deleteAudio(listOf(it)) }
         changed()
     }
 
@@ -397,7 +414,7 @@ class Repository(context: Context) {
         } finally {
             db.endTransaction()
         }
-        files.forEach { File(it).delete() }
+        deleteAudio(files)
         changed()
     }
 
@@ -430,6 +447,45 @@ class Repository(context: Context) {
         db.delete("chat", "notebook_id = ?", arrayOf(notebookId.toString()))
         changed()
     }
+
+    // Backup
+
+    private val backupSql = object : Sql {
+        override fun each(sql: String, row: (List<Any?>) -> Unit) = db.rawQuery(sql, null).use { c ->
+            while (c.moveToNext()) {
+                row(List(c.columnCount) { i ->
+                    when (c.getType(i)) {
+                        Cursor.FIELD_TYPE_NULL -> null
+                        Cursor.FIELD_TYPE_INTEGER -> c.getLong(i)
+                        else -> c.getString(i)
+                    }
+                })
+            }
+        }
+
+        override fun insert(table: String, values: Map<String, Any?>) {
+            db.insertOrThrow(table, null, values(*values.toList().toTypedArray()))
+        }
+    }
+
+    private fun <T> together(block: () -> T): T {
+        val db = db
+        db.beginTransactionNonExclusive()
+        try {
+            return block().also { db.setTransactionSuccessful() }
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /** Everything but the sound, in one file. */
+    fun writeBackup(file: File): BackupSummary = together { Backup.write(backupSql, file, System.currentTimeMillis()) }
+
+    /** Sound files to fetch before [restoreBackup]. */
+    fun missingAudio(file: File): List<String> = Backup.missingAudio(backupSql, file, audioDir)
+
+    /** Adds what is in the backup and not here. All of it, or nothing when something goes wrong. */
+    fun restoreBackup(file: File): RestoreCount = together { Backup.restore(backupSql, file, audioDir) }.also { changed() }
 
     // Search and citations
 

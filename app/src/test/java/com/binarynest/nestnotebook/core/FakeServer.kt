@@ -6,8 +6,18 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import kotlin.concurrent.thread
 
-/** Answers one request on localhost and records what was sent. A null [answer] hangs up without replying. */
-class FakeServer(private val status: Int = 200, private val answer: String?, private val extraHeader: String = "") : AutoCloseable {
+class Reply(val status: Int, val body: ByteArray = ByteArray(0), val headers: Map<String, String> = emptyMap())
+
+/**
+ * Answers requests on localhost and records what was sent. A null [answer] hangs up without replying.
+ * With [respond] each request gets its own reply.
+ */
+class FakeServer(
+    private val status: Int = 200,
+    private val answer: String? = null,
+    private val extraHeader: String = "",
+    private val respond: ((FakeServer) -> Reply)? = null,
+) : AutoCloseable {
     private val socket = ServerSocket(0, 5, InetAddress.getLoopbackAddress())
     val url = "http://127.0.0.1:${socket.localPort}"
     @Volatile var requestLine = ""
@@ -31,7 +41,14 @@ class FakeServer(private val status: Int = 200, private val answer: String?, pri
                     }
                     headers = found
                     body = input.readNBytes(found["content-length"]?.toInt() ?: 0)
-                    if (answer != null) {
+                    if (respond != null) {
+                        val reply = respond.invoke(this)
+                        val out = client.getOutputStream()
+                        val more = reply.headers.map { (k, v) -> "$k: $v\r\n" }.joinToString("")
+                        out.write("HTTP/1.1 ${reply.status} X\r\nContent-Length: ${reply.body.size}\r\nConnection: close\r\n$more\r\n".toByteArray())
+                        out.write(reply.body)
+                        out.flush()
+                    } else if (answer != null) {
                         val bytes = answer.toByteArray()
                         val out = client.getOutputStream()
                         out.write("HTTP/1.1 $status X\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n$extraHeader\r\n".toByteArray())

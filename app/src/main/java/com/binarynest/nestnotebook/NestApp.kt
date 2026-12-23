@@ -8,12 +8,16 @@ import android.net.Uri
 import com.binarynest.nestnotebook.ai.AiJobs
 import com.binarynest.nestnotebook.data.Repository
 import com.binarynest.nestnotebook.data.Settings
+import com.binarynest.nestnotebook.drive.BackupWorker
 import com.binarynest.nestnotebook.record.AudioFiles
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 class NestApp : Application() {
@@ -35,13 +39,22 @@ class NestApp : Application() {
             listOf(
                 NotificationChannel(CHANNEL_RECORDING, "Recording", NotificationManager.IMPORTANCE_LOW),
                 NotificationChannel(CHANNEL_READY, "Transcript ready", NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel(CHANNEL_BACKUP, "Backup", NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(CHANNEL_BACKUP_PROBLEM, "Backup problems", NotificationManager.IMPORTANCE_DEFAULT),
                 NotificationChannel(CHANNEL_TRANSCRIPTION, "Transcription", NotificationManager.IMPORTANCE_LOW),
             ),
         )
+        repository.onAudioRemoved = settings::rememberRemovedAudio
         // Nothing can be recording yet in a new process, so these were cut off by a crash or a flat battery.
         recovery = scope.launch(Dispatchers.IO) {
             repository.unfinishedRecordings().forEach { AudioFiles.finish(repository, it) }
             repository.purgeTrash(settings.trashDays)
+        }
+        scope.launch {
+            repository.version.drop(1).collectLatest {
+                delay(5_000)
+                BackupWorker.soon(this@NestApp)
+            }
         }
     }
 
@@ -51,6 +64,8 @@ class NestApp : Application() {
 
     companion object {
         const val CHANNEL_RECORDING = "recording"
+        const val CHANNEL_BACKUP = "backup"
+        const val CHANNEL_BACKUP_PROBLEM = "backup_problem"
         const val CHANNEL_READY = "ready"
         const val CHANNEL_TRANSCRIPTION = "transcription"
     }
