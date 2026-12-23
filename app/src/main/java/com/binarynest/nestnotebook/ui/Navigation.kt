@@ -16,7 +16,7 @@ import com.binarynest.nestnotebook.record.RecorderService
 
 /** Where screens can go. */
 class Navigator(private val go: (String) -> Unit, val back: () -> Unit) {
-    fun notebook(id: Long) = go("notebook/$id")
+    fun notebook(id: Long, chat: Boolean = false) = go("notebook/$id?chat=$chat")
     fun recording(id: Long, segment: Int = -1) = go("recording/$id?segment=$segment")
     fun note(id: Long) = go("note/$id")
     fun settings() = go("settings")
@@ -56,8 +56,11 @@ fun NestNavigation() {
 
     val id = navArgument("id") { type = NavType.LongType }
     NavHost(controller, startDestination = "notebooks") {
-        composable("notebooks") { NotebooksScreen(nav) }
-        composable("notebook/{id}", listOf(id)) { NotebookScreen(it.arguments!!.getLong("id"), nav) }
+        composable("notebooks") { HomeScreen(nav) }
+        composable(
+            "notebook/{id}?chat={chat}",
+            listOf(id, navArgument("chat") { type = NavType.BoolType; defaultValue = false }),
+        ) { NotebookScreen(it.arguments!!.getLong("id"), nav, it.arguments!!.getBoolean("chat")) }
         composable(
             "recording/{id}?segment={segment}",
             listOf(id, navArgument("segment") { type = NavType.IntType; defaultValue = -1 }),

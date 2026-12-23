@@ -44,7 +44,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,248 +54,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.binarynest.nestnotebook.R
 import com.binarynest.nestnotebook.core.Languages
 import com.binarynest.nestnotebook.core.Notebook
 import com.binarynest.nestnotebook.core.SearchHit
 import com.binarynest.nestnotebook.core.formatTime
-import com.binarynest.nestnotebook.nest
-import com.binarynest.nestnotebook.record.RecorderService
 import com.binarynest.nestnotebook.record.RecorderState
 
 @Composable
-fun NotebooksScreen(nav: Navigator) {
-    val context = LocalContext.current
-    val settings = context.nest.settings
-    val notebooks by rememberQuery { notebooks() }
-    val folders by rememberQuery { folders() }
-    val recorder by RecorderService.state.collectAsStateWithLifecycle()
-    val startRecording = rememberRecordStarter(onStarted = { nav.notebook(it) })
-    var adding by rememberSaveable { mutableStateOf(false) }
-    var pickingForRecord by rememberSaveable { mutableStateOf(false) }
-    var setupDismissed by remember { mutableStateOf(settings.setupDismissed) }
-    val writer = rememberWriter()
-    var chosenFolder by rememberSaveable { mutableStateOf<Long?>(null) }
-    var addingFolder by rememberSaveable { mutableStateOf(false) }
-    var renamingFolder by rememberSaveable { mutableStateOf(false) }
-    var deletingFolder by rememberSaveable { mutableStateOf(false) }
-    var moving by remember { mutableStateOf<Notebook?>(null) }
-    var deleting by remember { mutableStateOf<Notebook?>(null) }
-
-    val hasAnyKey = settings.scribeKey.isNotEmpty() || settings.llmKey(settings.provider).isNotEmpty()
-    val list = notebooks
-    LaunchedEffect(list?.isEmpty()) {
-        // Only for someone new: a person with notebooks already knows the app.
-        if (list?.isEmpty() == true && !settings.tourSeen) {
-            settings.tourSeen = true
-            nav.tour()
-        }
-    }
-    val folder = folders?.firstOrNull { it.id == chosenFolder }
-    val shown = if (folder == null) list.orEmpty() else list.orEmpty().filter { it.folderId == folder.id }
-    val activeRecorder = recorder as? RecorderState.Active
-
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopBar("Nest Notebook", onBack = null) {
-                IconAction(R.drawable.ic_search, "Search", tint = MaterialTheme.colorScheme.onSurface) { nav.search() }
-                IconAction(R.drawable.ic_tune, "Settings", tint = MaterialTheme.colorScheme.onSurface) { nav.settings() }
-                MoreMenu(listOf("Trash" to { nav.trash() }))
-            }
-        },
-        bottomBar = {
-            NestBottomDock(
-                leftAction = DockAction(
-                    icon = R.drawable.ic_folder,
-                    label = "Notebooks",
-                    active = true,
-                    onClick = {},
-                ),
-                rightAction = DockAction(
-                    icon = R.drawable.ic_add,
-                    label = "New",
-                    onClick = { adding = true },
-                ),
-                recordIcon = R.drawable.ic_mic,
-                recordLabel = if (activeRecorder != null) "Open live recording" else "Record",
-                recordColor = if (activeRecorder != null) nestColors.recording else MaterialTheme.colorScheme.primary,
-                recordContentColor = if (activeRecorder != null) nestColors.onRecording else MaterialTheme.colorScheme.onPrimary,
-                onRecord = {
-                    when {
-                        activeRecorder != null -> nav.notebook(activeRecorder.notebookId)
-                        recorder == RecorderState.Saving -> Unit
-                        list.isNullOrEmpty() -> adding = true
-                        list.size == 1 -> startRecording(list.first().id)
-                        else -> pickingForRecord = true
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            HomeSearchBar(onClick = { nav.search() })
-            if (recorder != RecorderState.Idle) {
-                ActiveRecordingBanner(recorder) { notebookId -> nav.notebook(notebookId) }
-            }
-            if (!hasAnyKey && !setupDismissed) {
-                SetupPromptCard(
-                    onOpenSettings = { nav.settings() },
-                    onDismiss = {
-                        setupDismissed = true
-                        settings.setupDismissed = true
-                    },
-                )
-            }
-            when {
-                list == null -> Unit
-                list.isEmpty() -> EmptyState(
-                    title = "No notebooks yet",
-                    text = "Create a notebook for each course, lecture series, or meeting. Recordings, transcripts, notes, and AI chat stay organized inside.",
-                    icon = R.drawable.ic_folder,
-                    actionLabel = "Create your first notebook",
-                    onAction = { adding = true },
-                )
-                else -> {
-                    FolderChips(folders.orEmpty(), folder?.id, onSelect = { chosenFolder = it }, onNew = { addingFolder = true })
-                    LazyColumn(
-                        Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        item(key = "header") {
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    folder?.name?.uppercase() ?: "MY NOTEBOOKS",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Text(
-                                    count(shown.size, "notebook"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                if (folder != null) {
-                                    MoreMenu(
-                                        listOf("Rename folder" to { renamingFolder = true }, "Delete folder" to { deletingFolder = true }),
-                                        label = "Folder options",
-                                    )
-                                }
-                            }
-                        }
-                        if (shown.isEmpty()) {
-                            item(key = "empty") {
-                                Text(
-                                    "This folder is empty. Use the menu on a notebook to move it here, or press New.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp),
-                                )
-                            }
-                        }
-                        items(shown, key = { it.id }) { notebook ->
-                            val isRecordingHere = activeRecorder?.notebookId == notebook.id
-                            NotebookCard(
-                                notebook, isRecordingHere,
-                                onMove = { moving = notebook },
-                                onDelete = { deleting = notebook },
-                            ) { nav.notebook(notebook.id) }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (adding) {
-        NewNotebookSheet(onDismiss = { adding = false }) { name, language ->
-            writer.write { addNotebook(name, language, folder?.id) }
-        }
-    }
-    if (addingFolder) {
-        TextDialog("New folder", "", onDismiss = { addingFolder = false }) { name -> writer.write { addFolder(name) } }
-    }
-    if (folder != null && renamingFolder) {
-        TextDialog("Rename folder", folder.name, onDismiss = { renamingFolder = false }) { name ->
-            writer.write { renameFolder(folder.id, name) }
-        }
-    }
-    if (folder != null && deletingFolder) {
-        ConfirmDialog(
-            "Delete the folder \"${folder.name}\"?", "The notebooks inside are kept, without a folder.",
-            "Delete folder", onDismiss = { deletingFolder = false },
-        ) { writer.write { deleteFolder(folder.id) } }
-    }
-    moving?.let { notebook -> MoveToFolderSheet(notebook) { moving = null } }
-    deleting?.let { notebook ->
-        DeleteNotebookDialog(notebook, onDismiss = { deleting = null }) { writer.write { deleteNotebook(notebook.id) } }
-    }
-
-    if (pickingForRecord && !list.isNullOrEmpty()) {
-        PickNotebookSheet(
-            title = "Record into notebook",
-            notebooks = list,
-            onDismiss = { pickingForRecord = false },
-            onPick = { notebookId ->
-                pickingForRecord = false
-                startRecording(notebookId)
-            },
-            onCreateNew = {
-                pickingForRecord = false
-                adding = true
-            },
-        )
-    }
-}
-
-@Composable
-private fun HomeSearchBar(onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-    ) {
-        Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_search),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(19.dp),
-            )
-            Text(
-                "Search recordings and notes",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ActiveRecordingBanner(state: RecorderState, onOpenNotebook: (Long) -> Unit) {
+fun ActiveRecordingBanner(state: RecorderState, onOpenNotebook: (Long) -> Unit) {
     val active = state as? RecorderState.Active
     val pulse = rememberInfiniteTransition(label = "bannerPulse")
     val dotAlpha by pulse.animateFloat(
@@ -367,7 +138,7 @@ private fun ActiveRecordingBanner(state: RecorderState, onOpenNotebook: (Long) -
 }
 
 @Composable
-private fun SetupPromptCard(onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
+fun SetupPromptCard(onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)),
@@ -420,7 +191,7 @@ private fun SetupPromptCard(onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun NotebookCard(
+fun NotebookCard(
     notebook: Notebook,
     isRecordingHere: Boolean,
     onMove: () -> Unit,
@@ -506,7 +277,7 @@ private fun NotebookCard(
     }
 }
 
-private fun count(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"
+fun count(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"
 
 @Composable
 fun NewNotebookSheet(onDismiss: () -> Unit, onCreate: (String, String) -> Unit) {

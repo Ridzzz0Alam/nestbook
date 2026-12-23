@@ -117,4 +117,10 @@ class TextLogicTest {
         val p = Prompts.system(nb, BuiltContext("[r1-0] x", complete = false))
         assertTrue(p.contains("Hungarian") && p.contains("Be brief") && p.contains("excerpts") && p.endsWith("[r1-0] x"))
     }
+
+    @Test
+    fun roughDurations() = assertEquals(
+        listOf("0 sec", "28 sec", "1 min", "24 min", "1 hr", "1 hr 30 min"),
+        listOf(0L, 28_900, 60_000, 1_430_000, 3_590_000, 5_400_000).map(::roughDuration),
+    )
 }

@@ -84,7 +84,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -122,7 +121,7 @@ private const val TASKS = 3
 private enum class NotebookDialog { EDIT, MOVE, DELETE, CLEAR_CHAT, SOURCES }
 
 @Composable
-fun NotebookScreen(id: Long, nav: Navigator) {
+fun NotebookScreen(id: Long, nav: Navigator, openChat: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val writer = rememberWriter()
@@ -133,7 +132,7 @@ fun NotebookScreen(id: Long, nav: Navigator) {
     val taskList by rememberQuery(id) { tasks(id) }
     val recorder by RecorderService.state.collectAsStateWithLifecycle()
     val statuses by context.nest.aiJobs.status.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableIntStateOf(RECORDINGS) }
+    var tab by rememberSaveable { mutableIntStateOf(if (openChat) CHAT else RECORDINGS) }
     var dialog by rememberSaveable { mutableStateOf<NotebookDialog?>(null) }
     var transcribeTarget by remember { mutableStateOf<Recording?>(null) }
     var importing by remember { mutableStateOf(false) }
@@ -181,16 +180,8 @@ fun NotebookScreen(id: Long, nav: Navigator) {
         bottomBar = {
             if (tab == RECORDINGS && recorder == RecorderState.Idle) {
                 NestBottomDock(
-                    leftAction = DockAction(
-                        icon = R.drawable.ic_folder,
-                        label = "Import",
-                        onClick = { importAudio.launch("audio/*") },
-                    ),
-                    rightAction = DockAction(
-                        icon = R.drawable.ic_sparkles,
-                        label = "AI Chat",
-                        onClick = { tab = CHAT },
-                    ),
+                    left = listOf(DockAction(R.drawable.ic_folder, "Import") { importAudio.launch("audio/*") }),
+                    right = listOf(DockAction(R.drawable.ic_sparkles, "AI Chat") { tab = CHAT }),
                     recordIcon = R.drawable.ic_mic,
                     recordLabel = "Record",
                     recordColor = MaterialTheme.colorScheme.primary,
@@ -833,46 +824,7 @@ private fun TaskList(notebookId: Long, tasks: List<Task>?, nav: Navigator, canFi
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(tasks, key = { it.id }) { task ->
-                        Card(
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Checkbox(
-                                    checked = task.done,
-                                    onCheckedChange = { checked -> writer.write { setTaskDone(task.id, checked) } },
-                                )
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        task.text,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        textDecoration = if (task.done) TextDecoration.LineThrough else null,
-                                        color = if (task.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.fillMaxWidth().clickableRow { editing = task }.padding(vertical = 8.dp),
-                                    )
-                                    task.source?.let { source ->
-                                        Text(
-                                            "▶ ${formatTime(source.startMs)} · ${source.title}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.clickableRow { nav.recording(source.recordingId, source.segmentIdx) }
-                                                .padding(top = 4.dp, bottom = 12.dp),
-                                        )
-                                    }
-                                }
-                                IconAction(R.drawable.ic_trash, "Delete task", tint = MaterialTheme.colorScheme.onSurfaceVariant) {
-                                    writer.write { deleteTask(task.id) }
-                                }
-                            }
-                        }
+                        TaskCard(task, nav) { editing = task }
                     }
                 }
             }
@@ -882,6 +834,62 @@ private fun TaskList(notebookId: Long, tasks: List<Task>?, nav: Navigator, canFi
     editing?.let { task ->
         TextDialog("Edit task", task.text, onDismiss = { editing = null }) { updated ->
             writer.write { updateTaskText(task.id, updated) }
+        }
+    }
+}
+
+/** [notebook] is shown where tasks of different notebooks are mixed. */
+@Composable
+fun TaskCard(task: Task, nav: Navigator, notebook: String? = null, onEdit: () -> Unit) {
+    val writer = rememberWriter()
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(
+                checked = task.done,
+                onCheckedChange = { checked -> writer.write { setTaskDone(task.id, checked) } },
+            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    task.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    textDecoration = if (task.done) TextDecoration.LineThrough else null,
+                    color = if (task.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth().clickableRow(onEdit).padding(vertical = 8.dp),
+                )
+                if (notebook != null) {
+                    Text(
+                        notebook,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
+                task.source?.let { source ->
+                    Text(
+                        "▶ ${formatTime(source.startMs)} · ${source.title}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickableRow { nav.recording(source.recordingId, source.segmentIdx) }
+                            .padding(top = 4.dp, bottom = 12.dp),
+                    )
+                }
+            }
+            IconAction(R.drawable.ic_trash, "Delete task", tint = MaterialTheme.colorScheme.onSurfaceVariant) {
+                writer.write { deleteTask(task.id) }
+            }
         }
     }
 }

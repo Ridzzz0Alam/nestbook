@@ -68,6 +68,22 @@ class SchemaTest {
     }
 
     @Test
+    fun homeListsEveryNotebookButNothingFromTheTrash() = database(Schema.create) {
+        fill()
+        run("INSERT INTO segments(recording_id, idx, start_ms, end_ms, text, words) VALUES(1, 1, 9, 19, 'next', ''), (1, 3, 19, 29, 'later', '')")
+        run("INSERT INTO annotations VALUES(1, 0, 1, 'why?'), (1, 1, 1, '')")
+        run("INSERT INTO tasks(notebook_id, text, done, created_at, recording_id, segment_idx) VALUES(1, 'Linked', 0, 2, 1, 0), (2, 'Done', 1, 3, 1, 0)")
+        val home = rows(Schema.HOME_RECORDINGS)
+        assertEquals(listOf("B", "A"), home.map { it[2] })
+        assertEquals(listOf<Any?>("Maths", null, "integral next", 2, 1, 1), home[1].drop(8))
+        assertEquals(listOf("Linked" to "Maths", "Homework" to "Maths", "Done" to "Physics"), rows(Schema.HOME_TASKS).map { it[2] to it[9] })
+        run("UPDATE recordings SET deleted_at = 5 WHERE id = 2")
+        run("UPDATE notebooks SET deleted_at = 5 WHERE id = 1")
+        assertEquals(0, rows(Schema.HOME_RECORDINGS).size)
+        assertEquals(listOf<Any?>("Done"), rows(Schema.HOME_TASKS).map { it[2] })
+    }
+
+    @Test
     fun purgeFindsOnlyOldEnoughFiles() = database(Schema.create) {
         fill()
         run("UPDATE notebooks SET deleted_at = 100 WHERE id = 1")

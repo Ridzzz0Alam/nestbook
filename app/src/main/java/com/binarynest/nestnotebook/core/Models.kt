@@ -43,6 +43,20 @@ data class Recording(
     val error: String?,
 )
 
+/** A recording as the home screen lists it, across all notebooks. */
+data class HomeRecording(
+    val recording: Recording,
+    val notebook: String,
+    val folderId: Long?,
+    /** How the transcript begins; empty without one. */
+    val preview: String,
+    val highlights: Int,
+    val comments: Int,
+    val openTasks: Int,
+)
+
+data class HomeTask(val task: Task, val notebook: String, val folderId: Long?)
+
 data class Segment(
     val idx: Int,
     val speaker: String?,

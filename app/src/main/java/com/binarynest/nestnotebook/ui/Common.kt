@@ -1,5 +1,7 @@
 package com.binarynest.nestnotebook.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -194,8 +196,8 @@ data class DockAction(
  */
 @Composable
 fun NestBottomDock(
-    leftAction: DockAction,
-    rightAction: DockAction,
+    left: List<DockAction>,
+    right: List<DockAction>,
     recordIcon: Int = R.drawable.ic_mic,
     recordLabel: String = "Record",
     recordColor: Color = MaterialTheme.colorScheme.primary,
@@ -211,16 +213,16 @@ fun NestBottomDock(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                DockActionButton(leftAction, Modifier.weight(1f))
+                left.forEach { DockActionButton(it, Modifier.weight(1f)) }
 
                 // Round action button with subtle halo.
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.padding(horizontal = 4.dp),
                 ) {
                     Box(
                         Modifier
@@ -247,7 +249,7 @@ fun NestBottomDock(
                     }
                 }
 
-                DockActionButton(rightAction, Modifier.weight(1f))
+                right.forEach { DockActionButton(it, Modifier.weight(1f)) }
             }
         }
     }
@@ -259,14 +261,14 @@ private fun DockActionButton(action: DockAction, modifier: Modifier = Modifier) 
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = action.onClick)
+            .selectable(action.active, role = Role.Tab, onClick = action.onClick)
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Icon(
             painterResource(action.icon),
-            contentDescription = action.label,
+            contentDescription = null,
             tint = tint,
             modifier = Modifier.size(22.dp),
         )

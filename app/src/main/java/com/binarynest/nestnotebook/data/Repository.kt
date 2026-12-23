@@ -8,6 +8,8 @@ import android.database.sqlite.SQLiteOpenHelper
 import com.binarynest.nestnotebook.core.ActionItem
 import com.binarynest.nestnotebook.core.ChatMessage
 import com.binarynest.nestnotebook.core.Folder
+import com.binarynest.nestnotebook.core.HomeRecording
+import com.binarynest.nestnotebook.core.HomeTask
 import com.binarynest.nestnotebook.core.Note
 import com.binarynest.nestnotebook.core.Notebook
 import com.binarynest.nestnotebook.core.Recording
@@ -142,6 +144,13 @@ class Repository(context: Context) {
 
     fun recordings(notebookId: Long): List<Recording> =
         list("$recordingColumns WHERE notebook_id = ? AND deleted_at IS NULL ORDER BY created_at DESC", notebookId, read = readRecording)
+
+    fun homeRecordings(): List<HomeRecording> = list(Schema.HOME_RECORDINGS) { c ->
+        HomeRecording(
+            readRecording(c), c.getString(8), if (c.isNull(9)) null else c.getLong(9), c.getString(10).orEmpty(),
+            c.getInt(11), c.getInt(12), c.getInt(13),
+        )
+    }
 
     fun recording(id: Long): Recording? = list("$recordingColumns WHERE id = ?", id, read = readRecording).firstOrNull()
 
@@ -278,10 +287,15 @@ class Repository(context: Context) {
 
     // Tasks
 
-    fun tasks(notebookId: Long): List<Task> = list(Schema.TASKS, notebookId) { c ->
+    private val readTask = { c: Cursor ->
         val source = if (c.isNull(5)) null else TaskSource(c.getLong(5), c.getInt(6), c.getLong(7), c.getString(8))
         Task(c.getLong(0), c.getLong(1), c.getString(2), c.getInt(3) == 1, c.getLong(4), source)
     }
+
+    fun tasks(notebookId: Long): List<Task> = list(Schema.TASKS, notebookId, read = readTask)
+
+    fun homeTasks(): List<HomeTask> =
+        list(Schema.HOME_TASKS) { HomeTask(readTask(it), it.getString(9), if (it.isNull(10)) null else it.getLong(10)) }
 
     /** Adds the tasks that aren't on the list yet and returns how many that were. */
     fun addTasks(notebookId: Long, items: List<ActionItem>): Int {

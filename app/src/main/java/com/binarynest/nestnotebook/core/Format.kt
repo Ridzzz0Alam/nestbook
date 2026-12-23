@@ -9,6 +9,18 @@ fun formatTime(ms: Long): String {
     else String.format(Locale.ROOT, "%02d:%02d", s / 60, s % 60)
 }
 
+/** For lists, where the exact length doesn't matter: "28 sec", "24 min", "1 hr 5 min". */
+fun roughDuration(ms: Long): String {
+    val seconds = (ms / 1000).coerceAtLeast(0)
+    val minutes = (seconds + 30) / 60
+    return when {
+        seconds < 60 -> "$seconds sec"
+        minutes < 60 -> "$minutes min"
+        minutes % 60 == 0L -> "${minutes / 60} hr"
+        else -> "${minutes / 60} hr ${minutes % 60} min"
+    }
+}
+
 /** "speaker_0" becomes "Speaker 1" unless the person gave a name. */
 fun speakerLabel(id: String, names: Map<String, String>): String {
     names[id]?.takeIf { it.isNotBlank() }?.let { return it }

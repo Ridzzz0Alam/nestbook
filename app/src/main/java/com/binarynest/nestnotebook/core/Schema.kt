@@ -107,11 +107,29 @@ object Schema {
         (SELECT COUNT(*) FROM notes t WHERE t.notebook_id = n.id AND t.deleted_at IS NULL),
         n.folder_id FROM notebooks n"""
 
-    /** Open tasks first. The link is empty when its recording is in the trash or its paragraph is gone. */
-    const val TASKS = """SELECT t.id, t.notebook_id, t.text, t.done, t.created_at, r.id, s.idx, s.start_ms, r.title
-        FROM tasks t LEFT JOIN segments s ON s.recording_id = t.recording_id AND s.idx = t.segment_idx
-        LEFT JOIN recordings r ON r.id = s.recording_id AND r.deleted_at IS NULL
+    /** Starts with the columns of a recording. */
+    const val HOME_RECORDINGS = """SELECT r.id, r.notebook_id, r.title, r.file_path, r.duration_ms, r.created_at, r.status, r.error,
+        n.name, n.folder_id,
+        (SELECT substr(group_concat(p.text, ' '), 1, 240) FROM segments p WHERE p.recording_id = r.id AND p.idx < 3),
+        (SELECT COUNT(*) FROM annotations a WHERE a.recording_id = r.id AND a.highlighted = 1),
+        (SELECT COUNT(*) FROM annotations a WHERE a.recording_id = r.id AND a.comment <> ''),
+        (SELECT COUNT(*) FROM tasks t WHERE t.recording_id = r.id AND t.done = 0)
+        FROM recordings r JOIN notebooks n ON n.id = r.notebook_id
+        WHERE r.deleted_at IS NULL AND n.deleted_at IS NULL ORDER BY r.created_at DESC, r.id DESC"""
+
+    /** The link is empty when its recording is in the trash or its paragraph is gone. */
+    private const val TASK_LINKS = """LEFT JOIN segments s ON s.recording_id = t.recording_id AND s.idx = t.segment_idx
+        LEFT JOIN recordings r ON r.id = s.recording_id AND r.deleted_at IS NULL"""
+    private const val TASK_COLUMNS = "t.id, t.notebook_id, t.text, t.done, t.created_at, r.id, s.idx, s.start_ms, r.title"
+
+    /** Open tasks first. */
+    const val TASKS = """SELECT $TASK_COLUMNS FROM tasks t $TASK_LINKS
         WHERE t.notebook_id = ? ORDER BY t.done ASC, t.created_at ASC, t.id ASC"""
+
+    /** The tasks of every notebook: open ones first, then the newest. */
+    const val HOME_TASKS = """SELECT $TASK_COLUMNS, n.name, n.folder_id
+        FROM tasks t JOIN notebooks n ON n.id = t.notebook_id $TASK_LINKS
+        WHERE n.deleted_at IS NULL ORDER BY t.done ASC, t.created_at DESC, t.id DESC"""
 
     /** Things inside a trashed notebook are not listed: they come back, or go, with the notebook. */
     const val TRASH = """SELECT 'NOTEBOOK' AS kind, id, name AS title, 0 AS duration_ms, deleted_at
