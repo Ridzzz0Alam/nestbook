@@ -218,8 +218,8 @@ fun PlayerBar(player: Player, durationMs: Long) {
                     },
                     valueRange = 0f..durationMs.coerceAtLeast(1).toFloat(),
                     colors = SliderDefaults.colors(
-                        thumbColor = OtterBlue,
-                        activeTrackColor = OtterBlue,
+                        thumbColor = MaterialTheme.colorScheme.primary,
+                        activeTrackColor = MaterialTheme.colorScheme.primary,
                         inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     ),
                     modifier = Modifier.fillMaxWidth().height(32.dp),
@@ -290,11 +290,11 @@ fun PlayerBar(player: Player, durationMs: Long) {
                             onClick = { player.toggle() },
                             modifier = Modifier
                                 .size(52.dp)
-                                .shadow(6.dp, CircleShape, ambientColor = OtterBlue, spotColor = OtterBlue),
+                                .shadow(6.dp, CircleShape, ambientColor = MaterialTheme.colorScheme.primary, spotColor = MaterialTheme.colorScheme.primary),
                             shape = CircleShape,
                             colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = OtterBlue,
-                                contentColor = Color.White,
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
                             ),
                         ) {
                             Icon(

@@ -67,6 +67,8 @@ import androidx.compose.ui.unit.sp
 import com.binarynest.nestnotebook.R
 import com.binarynest.nestnotebook.core.LlmMessage
 import com.binarynest.nestnotebook.core.ProviderPreset
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.binarynest.nestnotebook.data.ThemeChoice
 import com.binarynest.nestnotebook.nest
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -138,6 +140,25 @@ fun SettingsScreen(nav: Navigator) {
                 }
                 // A new key makes the fields below start again with the chosen provider's own values.
                 androidx.compose.runtime.key(provider) { ProviderSettings(provider) }
+            }
+
+            SettingsCard(
+                sectionLabel = "APPEARANCE",
+                title = "Theme",
+                subtitle = "Light or dark colours",
+                badge = null,
+            ) {
+                val theme by settings.theme.collectAsStateWithLifecycle()
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemeChoice.entries.forEach { choice ->
+                        FilterChip(
+                            selected = theme == choice,
+                            onClick = { settings.setTheme(choice) },
+                            label = { Text(choice.label) },
+                            colors = chipColors(),
+                        )
+                    }
+                }
             }
 
             SettingsCard(
@@ -307,8 +328,8 @@ private fun SettingsCard(
                     if (badge != null) {
                         StatusPill(
                             text = badge,
-                            containerColor = otterMintContainer(),
-                            contentColor = otterOnMintContainer(),
+                            containerColor = nestColors.successContainer,
+                            contentColor = nestColors.onSuccessContainer,
                             icon = R.drawable.ic_check,
                         )
                     }
@@ -430,7 +451,7 @@ private fun ProviderSettings(provider: ProviderPreset) {
                     }
                 },
             ) { Text("Choose model", fontWeight = FontWeight.SemiBold) }
-            OtterPrimaryButton(
+            NestPrimaryButton(
                 enabled = !busy,
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
@@ -444,14 +465,14 @@ private fun ProviderSettings(provider: ProviderPreset) {
         }
         if (busy) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = OtterBlue)
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                 Text("Waiting for the provider…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         result?.let { r ->
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = if (r.ok) otterMintContainer() else MaterialTheme.colorScheme.errorContainer,
+                color = if (r.ok) nestColors.successContainer else MaterialTheme.colorScheme.errorContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -464,13 +485,13 @@ private fun ProviderSettings(provider: ProviderPreset) {
                             painterResource(R.drawable.ic_check),
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
-                            tint = otterOnMintContainer(),
+                            tint = nestColors.onSuccessContainer,
                         )
                     }
                     Text(
                         r.text,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (r.ok) otterOnMintContainer() else MaterialTheme.colorScheme.onErrorContainer,
+                        color = if (r.ok) nestColors.onSuccessContainer else MaterialTheme.colorScheme.onErrorContainer,
                     )
                 }
             }

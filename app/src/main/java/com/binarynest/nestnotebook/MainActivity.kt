@@ -10,7 +10,15 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.content.IntentCompat
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.drawable.toDrawable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.binarynest.nestnotebook.ui.NestNavigation
+import com.binarynest.nestnotebook.ui.darkScheme
+import com.binarynest.nestnotebook.ui.isDark
+import com.binarynest.nestnotebook.ui.lightScheme
 import com.binarynest.nestnotebook.ui.NestTheme
 
 class MainActivity : ComponentActivity() {
@@ -18,12 +26,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // After a rotation this is still the old intent, which was already handled.
         if (savedInstanceState == null) receive(intent)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-        )
+        enableEdgeToEdge()
         setContent {
-            NestTheme {
+            val choice by nest.settings.theme.collectAsStateWithLifecycle()
+            val dark = isDark(choice)
+            LaunchedEffect(dark) {
+                // The app's theme can differ from the phone's, so the bar icons follow the app.
+                val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
+                enableEdgeToEdge(bars, bars)
+                window.setBackgroundDrawable((if (dark) darkScheme else lightScheme).background.toArgb().toDrawable())
+            }
+            NestTheme(dark) {
                 NestNavigation()
             }
         }

@@ -67,7 +67,7 @@ fun TourScreen(nav: Navigator) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(color))
             }
         }
-        OtterPrimaryButton(
+        NestPrimaryButton(
             onClick = { if (last) nav.back() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
             modifier = Modifier.fillMaxWidth(),
         ) { Text(if (last) "Get started" else "Next", fontWeight = FontWeight.SemiBold) }

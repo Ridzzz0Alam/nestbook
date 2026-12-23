@@ -218,7 +218,7 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
     ) { padding ->
         if (recording == null) return@Scaffold
         Column(Modifier.fillMaxSize().padding(padding)) {
-            // Otter-style compact conversation metadata row.
+            // Compact conversation metadata row.
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -330,7 +330,7 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
                         }
 
                         if (player.playing && activeIndex >= 0 && !autoFollow) {
-                            OtterPrimaryButton(
+                            NestPrimaryButton(
                                 onClick = {
                                     autoFollow = true
                                     scope.launch { listState.animateScrollToItem(activeIndex) }
@@ -350,14 +350,14 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
                     text = "You can leave this screen or lock your phone. The transcript will appear here as soon as Scribe finishes.",
                     icon = R.drawable.ic_sparkles,
                 ) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth(), color = OtterBlue)
+                    LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
                 }
                 RecordingStatus.READY -> StatusMessageCard(
                     title = "Ready to transcribe",
                     text = "This recording is saved on your phone. Transcribe it with Scribe to read, search, name speakers, and ask AI.",
                     icon = R.drawable.ic_notes,
                 ) {
-                    OtterPrimaryButton(onClick = { dialog = RecordingDialog.TRANSCRIBE }) {
+                    NestPrimaryButton(onClick = { dialog = RecordingDialog.TRANSCRIBE }) {
                         Icon(painterResource(R.drawable.ic_sparkles), contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Transcribe recording", fontWeight = FontWeight.SemiBold)
@@ -368,7 +368,7 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
                     text = recording.error ?: "Something went wrong while transcribing.",
                     icon = R.drawable.ic_notes,
                 ) {
-                    OtterPrimaryButton(onClick = { dialog = RecordingDialog.TRANSCRIBE }) {
+                    NestPrimaryButton(onClick = { dialog = RecordingDialog.TRANSCRIBE }) {
                         Text("Try again", fontWeight = FontWeight.SemiBold)
                     }
                 }
@@ -578,8 +578,8 @@ private fun SegmentRow(
     val actions by rememberUpdatedState(onActions)
 
     val wordHighlight = SpanStyle(
-        background = otterMintContainer(),
-        color = otterOnMintContainer(),
+        background = nestColors.spokenWord,
+        color = nestColors.onSpokenWord,
         fontWeight = FontWeight.SemiBold,
     )
     val searchHighlight = SpanStyle(
@@ -614,12 +614,12 @@ private fun SegmentRow(
         shape = RoundedCornerShape(14.dp),
         color = when {
             current -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.32f)
-            highlighted -> highlightContainer()
+            highlighted -> nestColors.highlight
             else -> Color.Transparent
         },
         border = when {
             current -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
-            highlighted -> BorderStroke(1.dp, highlightBorder())
+            highlighted -> BorderStroke(1.dp, nestColors.highlightBorder)
             else -> null
         },
         modifier = Modifier.fillMaxWidth(),
@@ -851,8 +851,8 @@ fun TranscribeSheet(recording: Recording, onDismiss: () -> Unit) {
                 if (withTerms) {
                     StatusPill(
                         text = "${cleanTerms.size} terms",
-                        containerColor = otterMintContainer(),
-                        contentColor = otterOnMintContainer(),
+                        containerColor = nestColors.successContainer,
+                        contentColor = nestColors.onSuccessContainer,
                     )
                 }
             }
@@ -894,7 +894,7 @@ fun TranscribeSheet(recording: Recording, onDismiss: () -> Unit) {
                     Switch(checked = speakers, onCheckedChange = { speakers = it })
                 }
             }
-            OtterPrimaryButton(
+            NestPrimaryButton(
                 onClick = {
                     onDismiss()
                     if (context.nest.settings.scribeKey.isEmpty()) {

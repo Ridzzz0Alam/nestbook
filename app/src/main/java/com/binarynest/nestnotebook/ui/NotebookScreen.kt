@@ -180,7 +180,7 @@ fun NotebookScreen(id: Long, nav: Navigator) {
         },
         bottomBar = {
             if (tab == RECORDINGS && recorder == RecorderState.Idle) {
-                OtterBottomDock(
+                NestBottomDock(
                     leftAction = DockAction(
                         icon = R.drawable.ic_folder,
                         label = "Import",
@@ -193,7 +193,7 @@ fun NotebookScreen(id: Long, nav: Navigator) {
                     ),
                     recordIcon = R.drawable.ic_mic,
                     recordLabel = "Record",
-                    recordColor = OtterBlue,
+                    recordColor = MaterialTheme.colorScheme.primary,
                     onRecord = { startRecording(id) },
                 )
             }
@@ -205,8 +205,8 @@ fun NotebookScreen(id: Long, nav: Navigator) {
                     // The button hides its text from screen readers, so the icon carries the label.
                     icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = "New note") },
                     shape = RoundedCornerShape(50),
-                    containerColor = OtterBlue,
-                    contentColor = Color.White,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     onClick = {
                         scope.launch {
                             val note = withContext(Dispatchers.IO) { context.nest.repository.addNote(id, "New note", "", aiGenerated = false) }
@@ -229,7 +229,7 @@ fun NotebookScreen(id: Long, nav: Navigator) {
                         modifier = Modifier.tabIndicatorOffset(tab, matchContentSize = false),
                         width = 56.dp,
                         height = 3.dp,
-                        color = OtterBlue,
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 },
                 divider = {
@@ -253,7 +253,7 @@ fun NotebookScreen(id: Long, nav: Navigator) {
                     )
                 }
             }
-            if (importing) LinearProgressIndicator(Modifier.fillMaxWidth(), color = OtterBlue)
+            if (importing) LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
             val status = statuses[id] ?: AiStatus()
             AiStatusBar(status) { context.nest.aiJobs.clearError(id) }
             when (tab) {
@@ -346,7 +346,7 @@ private fun RecorderPanel(state: RecorderState, notebookId: Long) {
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(
             1.dp,
-            if ((state as? RecorderState.Active)?.silenced == true) RecordingAccent
+            if ((state as? RecorderState.Active)?.silenced == true) nestColors.recording
             else MaterialTheme.colorScheme.outlineVariant,
         ),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -354,7 +354,7 @@ private fun RecorderPanel(state: RecorderState, notebookId: Long) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (state !is RecorderState.Active) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = OtterBlue)
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                     Text("Saving and packaging recording…", style = MaterialTheme.typography.titleSmall)
                 }
                 return@Column
@@ -366,7 +366,7 @@ private fun RecorderPanel(state: RecorderState, notebookId: Long) {
                         .size(11.dp)
                         .alpha(if (state.paused) 0.5f else dotAlpha)
                         .clip(CircleShape)
-                        .background(if (state.paused) MaterialTheme.colorScheme.outline else RecordingAccent),
+                        .background(if (state.paused) MaterialTheme.colorScheme.outline else nestColors.recording),
                 )
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -379,7 +379,7 @@ private fun RecorderPanel(state: RecorderState, notebookId: Long) {
                     Text(
                         (if (state.paused) "Paused" else "Recording live") + where,
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (state.paused) MaterialTheme.colorScheme.onSurfaceVariant else RecordingAccent,
+                        color = if (state.paused) MaterialTheme.colorScheme.onSurfaceVariant else nestColors.recording,
                     )
                 }
                 if (!expanded) {
@@ -397,8 +397,8 @@ private fun RecorderPanel(state: RecorderState, notebookId: Long) {
                         onClick = { RecorderService.stop(context) },
                         modifier = Modifier.size(36.dp),
                         colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = RecordingAccent,
-                            contentColor = Color.White,
+                            containerColor = nestColors.recording,
+                            contentColor = nestColors.onRecording,
                         ),
                     ) {
                         Icon(painterResource(R.drawable.ic_stop), contentDescription = "Stop", modifier = Modifier.size(18.dp))
@@ -414,8 +414,8 @@ private fun RecorderPanel(state: RecorderState, notebookId: Long) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = if (state.silenced) recordingContainer().copy(alpha = 0.5f)
-                        else otterMintContainer().copy(alpha = 0.55f),
+                        color = if (state.silenced) nestColors.recordingContainer.copy(alpha = 0.5f)
+                        else nestColors.successContainer.copy(alpha = 0.55f),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         WaveformView(
@@ -431,13 +431,13 @@ private fun RecorderPanel(state: RecorderState, notebookId: Long) {
                     if (state.silenced) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = recordingContainer(),
+                            color = nestColors.recordingContainer,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
                                 "Another app is using the microphone. Only silence is being recorded.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = onRecordingContainer(),
+                                color = nestColors.onRecordingContainer,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             )
                         }
@@ -449,8 +449,8 @@ private fun RecorderPanel(state: RecorderState, notebookId: Long) {
                     ) {
                         StatusPill(
                             text = if (state.paused) "Paused" else "Lock-screen safe",
-                            containerColor = if (state.paused) MaterialTheme.colorScheme.surfaceContainer else otterMintContainer(),
-                            contentColor = if (state.paused) MaterialTheme.colorScheme.onSurfaceVariant else otterOnMintContainer(),
+                            containerColor = if (state.paused) MaterialTheme.colorScheme.surfaceContainer else nestColors.successContainer,
+                            contentColor = if (state.paused) MaterialTheme.colorScheme.onSurfaceVariant else nestColors.onSuccessContainer,
                             modifier = Modifier.weight(1f, fill = false),
                         )
                         Spacer(Modifier.weight(1f))
@@ -471,8 +471,8 @@ private fun RecorderPanel(state: RecorderState, notebookId: Long) {
                             onClick = { RecorderService.stop(context) },
                             shape = RoundedCornerShape(50),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = RecordingAccent,
-                                contentColor = Color.White,
+                                containerColor = nestColors.recording,
+                                contentColor = nestColors.onRecording,
                             ),
                         ) {
                             Icon(painterResource(R.drawable.ic_stop), contentDescription = null, modifier = Modifier.size(18.dp))
@@ -489,9 +489,9 @@ private fun RecorderPanel(state: RecorderState, notebookId: Long) {
 @Composable
 private fun WaveformView(samples: List<Float>, silenced: Boolean, paused: Boolean, modifier: Modifier = Modifier) {
     val activeColor = when {
-        silenced -> RecordingAccent
+        silenced -> nestColors.recording
         paused -> MaterialTheme.colorScheme.outline
-        else -> otterMintAccent()
+        else -> nestColors.success
     }
     val trackColor = activeColor.copy(alpha = 0.25f)
     Canvas(modifier) {
@@ -537,7 +537,7 @@ fun AiStatusBar(status: AiStatus, onDismiss: () -> Unit) {
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 }
-                LinearProgressIndicator(Modifier.fillMaxWidth(), color = OtterBlue)
+                LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -592,7 +592,7 @@ private fun RecordingCard(r: Recording, onClick: () -> Unit, onTranscribe: () ->
     val badgeColors = when (r.status) {
         RecordingStatus.DONE -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
         RecordingStatus.TRANSCRIBING -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
-        RecordingStatus.RECORDING -> recordingContainer() to RecordingAccent
+        RecordingStatus.RECORDING -> nestColors.recordingContainer to nestColors.recording
         RecordingStatus.FAILED, RecordingStatus.BROKEN -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.surfaceContainerLow to MaterialTheme.colorScheme.onSurfaceVariant
     }
@@ -650,8 +650,8 @@ private fun RecordingCard(r: Recording, onClick: () -> Unit, onTranscribe: () ->
                     when (r.status) {
                         RecordingStatus.DONE -> StatusPill(
                             text = "Transcribed",
-                            containerColor = otterMintContainer(),
-                            contentColor = otterOnMintContainer(),
+                            containerColor = nestColors.successContainer,
+                            contentColor = nestColors.onSuccessContainer,
                             icon = R.drawable.ic_check,
                         )
                         RecordingStatus.TRANSCRIBING -> StatusPill(
@@ -662,8 +662,8 @@ private fun RecordingCard(r: Recording, onClick: () -> Unit, onTranscribe: () ->
                         RecordingStatus.READY -> StatusPill(text = "Not transcribed")
                         RecordingStatus.RECORDING -> StatusPill(
                             text = "Recording",
-                            containerColor = recordingContainer(),
-                            contentColor = onRecordingContainer(),
+                            containerColor = nestColors.recordingContainer,
+                            contentColor = nestColors.onRecordingContainer,
                         )
                         RecordingStatus.FAILED -> StatusPill(
                             text = "Transcription failed",
@@ -802,10 +802,10 @@ private fun TaskList(notebookId: Long, tasks: List<Task>?, nav: Navigator, canFi
                 modifier = Modifier.size(46.dp),
                 shape = CircleShape,
                 colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = OtterBlue,
-                    contentColor = Color.White,
-                    disabledContainerColor = OtterBlue.copy(alpha = 0.35f),
-                    disabledContentColor = Color.White.copy(alpha = 0.7f),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                    disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
                 ),
             ) {
                 Icon(painterResource(R.drawable.ic_add), contentDescription = "Add task")
@@ -960,7 +960,7 @@ private fun ChatTab(
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
-                    // Otter-style stacked prompt suggestion rows.
+                    // Stacked prompt suggestion rows.
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         starterPrompts.forEach { prompt ->
                             Surface(
@@ -1003,8 +1003,8 @@ private fun ChatTab(
                         Row(Modifier.fillMaxWidth().padding(start = 48.dp), horizontalArrangement = Arrangement.End) {
                             Surface(
                                 shape = RoundedCornerShape(20.dp, 20.dp, 4.dp, 20.dp),
-                                color = OtterBlue,
-                                contentColor = Color.White,
+                                color = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
                             ) {
                                 Text(
                                     m.content,
@@ -1097,10 +1097,10 @@ private fun ChatTab(
                         modifier = Modifier.size(48.dp),
                         shape = CircleShape,
                         colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = OtterBlue,
-                            contentColor = Color.White,
-                            disabledContainerColor = OtterBlue.copy(alpha = 0.35f),
-                            disabledContentColor = Color.White.copy(alpha = 0.7f),
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
                         ),
                     ) {
                         Icon(painterResource(R.drawable.ic_send), contentDescription = "Send")
@@ -1226,7 +1226,7 @@ private fun SourcesSheet(
                     }
                 }
             }
-            OtterPrimaryButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+            NestPrimaryButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
                 Text("Done", fontWeight = FontWeight.SemiBold)
             }
         }
@@ -1288,7 +1288,7 @@ private fun EditNotebookSheet(notebook: Notebook, onDismiss: () -> Unit) {
                 maxLines = 5,
                 shape = RoundedCornerShape(14.dp),
             )
-            OtterPrimaryButton(
+            NestPrimaryButton(
                 enabled = name.isNotBlank(),
                 onClick = {
                     onDismiss()

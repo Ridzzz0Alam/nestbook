@@ -12,6 +12,9 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** Encrypts API keys with a key that never leaves the phone's Android Keystore. */
 private object Vault {
@@ -54,6 +57,8 @@ private object Vault {
     }
 }
 
+enum class ThemeChoice(val label: String) { SYSTEM("Same as phone"), LIGHT("Light"), DARK("Dark") }
+
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
@@ -87,6 +92,17 @@ class Settings(context: Context) {
     var maxSourceChars: Int
         get() = prefs.getInt("max_source_chars", 240_000)
         set(value) = prefs.edit().putInt("max_source_chars", value).apply()
+
+    private val mutableTheme =
+        MutableStateFlow(ThemeChoice.entries.firstOrNull { it.name == prefs.getString("theme", null) } ?: ThemeChoice.SYSTEM)
+
+    /** Observed by the screens, so that a change shows at once. */
+    val theme: StateFlow<ThemeChoice> = mutableTheme.asStateFlow()
+
+    fun setTheme(choice: ThemeChoice) {
+        prefs.edit().putString("theme", choice.name).apply()
+        mutableTheme.value = choice
+    }
 
     var playbackSpeed: Float
         get() = prefs.getFloat("playback_speed", 1f)

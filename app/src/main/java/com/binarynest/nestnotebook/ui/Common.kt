@@ -155,7 +155,7 @@ fun TopBar(
 }
 
 @Composable
-fun OtterPrimaryButton(
+fun NestPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
@@ -168,10 +168,10 @@ fun OtterPrimaryButton(
         modifier = modifier,
         shape = RoundedCornerShape(50),
         colors = ButtonDefaults.buttonColors(
-            containerColor = OtterBlue,
-            contentColor = Color.White,
-            disabledContainerColor = OtterBlue.copy(alpha = 0.35f),
-            disabledContentColor = Color.White.copy(alpha = 0.7f),
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
         ),
         contentPadding = contentPadding,
         content = content,
@@ -186,15 +186,16 @@ data class DockAction(
 )
 
 /**
- * Otter.ai-inspired bottom dock with a centered circular Otter Blue record button flanked by quick actions.
+ * Bottom dock with a round record button in the middle, flanked by quick actions.
  */
 @Composable
-fun OtterBottomDock(
+fun NestBottomDock(
     leftAction: DockAction,
     rightAction: DockAction,
     recordIcon: Int = R.drawable.ic_mic,
     recordLabel: String = "Record",
-    recordColor: Color = OtterBlue,
+    recordColor: Color = MaterialTheme.colorScheme.primary,
+    recordContentColor: Color = MaterialTheme.colorScheme.onPrimary,
     onRecord: () -> Unit,
 ) {
     Surface(
@@ -212,7 +213,7 @@ fun OtterBottomDock(
             ) {
                 DockActionButton(leftAction, Modifier.weight(1f))
 
-                // Signature centered Otter circular action button with subtle halo.
+                // Round action button with subtle halo.
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -227,7 +228,7 @@ fun OtterBottomDock(
                         onClick = onRecord,
                         shape = CircleShape,
                         color = recordColor,
-                        contentColor = Color.White,
+                        contentColor = recordContentColor,
                         modifier = Modifier
                             .size(56.dp)
                             .shadow(8.dp, CircleShape, ambientColor = recordColor, spotColor = recordColor),
@@ -277,7 +278,7 @@ private fun DockActionButton(action: DockAction, modifier: Modifier = Modifier) 
 }
 
 @Composable
-fun IconAction(icon: Int, label: String, enabled: Boolean = true, tint: Color = Color.Unspecified, onClick: () -> Unit) {
+fun IconAction(icon: Int, label: String, enabled: Boolean = true, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, onClick: () -> Unit) {
     IconButton(onClick = onClick, enabled = enabled) {
         Icon(painterResource(icon), contentDescription = label, tint = tint)
     }
@@ -370,7 +371,7 @@ fun EmptyState(
         )
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(6.dp))
-            OtterPrimaryButton(onClick = onAction) {
+            NestPrimaryButton(onClick = onAction) {
                 Text(actionLabel, fontWeight = FontWeight.SemiBold)
             }
         }
@@ -586,7 +587,7 @@ fun rememberFileExport(): (String, String) -> Unit {
     }
 }
 
-/** [text] from a model or the person, with citations shown as tappable Otter Blue time pills. */
+/** [text] from a model or the person, with citations shown as tappable time pills. */
 @Composable
 fun MarkdownText(text: String, labels: Map<SourceRef, String>, onCite: (SourceRef) -> Unit) {
     val blocks = remember(text) { MarkdownLite.parse(text) }

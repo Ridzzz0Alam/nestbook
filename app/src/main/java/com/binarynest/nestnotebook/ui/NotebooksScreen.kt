@@ -113,7 +113,7 @@ fun NotebooksScreen(nav: Navigator) {
             }
         },
         bottomBar = {
-            OtterBottomDock(
+            NestBottomDock(
                 leftAction = DockAction(
                     icon = R.drawable.ic_folder,
                     label = "Notebooks",
@@ -127,7 +127,8 @@ fun NotebooksScreen(nav: Navigator) {
                 ),
                 recordIcon = R.drawable.ic_mic,
                 recordLabel = if (activeRecorder != null) "Open live recording" else "Record",
-                recordColor = if (activeRecorder != null) RecordingAccent else OtterBlue,
+                recordColor = if (activeRecorder != null) nestColors.recording else MaterialTheme.colorScheme.primary,
+                recordContentColor = if (activeRecorder != null) nestColors.onRecording else MaterialTheme.colorScheme.onPrimary,
                 onRecord = {
                     when {
                         activeRecorder != null -> nav.notebook(activeRecorder.notebookId)
@@ -308,8 +309,8 @@ private fun ActiveRecordingBanner(state: RecorderState, onOpenNotebook: (Long) -
     Surface(
         onClick = { if (active != null) onOpenNotebook(active.notebookId) },
         shape = RoundedCornerShape(16.dp),
-        color = recordingContainer(),
-        border = BorderStroke(1.dp, RecordingAccent.copy(alpha = 0.25f)),
+        color = nestColors.recordingContainer,
+        border = BorderStroke(1.dp, nestColors.recording.copy(alpha = 0.25f)),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp),
@@ -324,7 +325,7 @@ private fun ActiveRecordingBanner(state: RecorderState, onOpenNotebook: (Long) -
                     .size(10.dp)
                     .alpha(if (active?.paused == true) 0.5f else dotAlpha)
                     .clip(CircleShape)
-                    .background(RecordingAccent),
+                    .background(nestColors.recording),
             )
             Column(Modifier.weight(1f)) {
                 Text(
@@ -335,21 +336,21 @@ private fun ActiveRecordingBanner(state: RecorderState, onOpenNotebook: (Long) -
                     },
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = onRecordingContainer(),
+                    color = nestColors.onRecordingContainer,
                 )
                 if (active != null) {
                     Text(
                         "${formatTime(active.elapsedMs)} · Tap to return",
                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                        color = onRecordingContainer().copy(alpha = 0.85f),
+                        color = nestColors.onRecordingContainer.copy(alpha = 0.85f),
                     )
                 }
             }
             if (active != null) {
                 Surface(
                     shape = CircleShape,
-                    color = RecordingAccent,
-                    contentColor = Color.White,
+                    color = nestColors.recording,
+                    contentColor = nestColors.onRecording,
                     modifier = Modifier.size(32.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -381,13 +382,13 @@ private fun SetupPromptCard(onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
                     Modifier
                         .size(28.dp)
                         .clip(CircleShape)
-                        .background(OtterBlue),
+                        .background(MaterialTheme.colorScheme.primary),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         painterResource(R.drawable.ic_sparkles),
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(16.dp),
                     )
                 }
@@ -408,7 +409,7 @@ private fun SetupPromptCard(onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
                 modifier = Modifier.padding(end = 8.dp, top = 6.dp),
             )
             Spacer(Modifier.height(10.dp))
-            OtterPrimaryButton(
+            NestPrimaryButton(
                 onClick = onOpenSettings,
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             ) {
@@ -432,7 +433,7 @@ private fun NotebookCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
         border = BorderStroke(
             width = 1.dp,
-            color = if (isRecordingHere) RecordingAccent.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant,
+            color = if (isRecordingHere) nestColors.recording.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant,
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -445,13 +446,13 @@ private fun NotebookCard(
                 Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (isRecordingHere) recordingContainer() else MaterialTheme.colorScheme.primaryContainer),
+                    .background(if (isRecordingHere) nestColors.recordingContainer else MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painterResource(if (isRecordingHere) R.drawable.ic_mic else R.drawable.ic_folder),
                     contentDescription = null,
-                    tint = if (isRecordingHere) RecordingAccent else MaterialTheme.colorScheme.primary,
+                    tint = if (isRecordingHere) nestColors.recording else MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp),
                 )
             }
@@ -471,8 +472,8 @@ private fun NotebookCard(
                     if (isRecordingHere) {
                         StatusPill(
                             text = "Live",
-                            containerColor = recordingContainer(),
-                            contentColor = onRecordingContainer(),
+                            containerColor = nestColors.recordingContainer,
+                            contentColor = nestColors.onRecordingContainer,
                         )
                     } else {
                         Languages.nameOf(notebook.language)?.let { lang ->
@@ -536,7 +537,7 @@ fun NewNotebookSheet(onDismiss: () -> Unit, onCreate: (String, String) -> Unit) 
                 shape = RoundedCornerShape(14.dp),
             )
             LanguagePicker(language) { language = it }
-            OtterPrimaryButton(
+            NestPrimaryButton(
                 enabled = name.isNotBlank(),
                 onClick = {
                     onCreate(name.trim(), language)

@@ -1,3 +1,5 @@
 <resources>
-    <color name="launcher_background">#1350FF</color>
+    <color name="launcher_background">#0F4F47</color>
+    <!-- Shown for a moment while the app starts. Same as the backgrounds in Theme.kt. -->
+    <color name="window_background">#FBF8F3</color>
 </resources>
