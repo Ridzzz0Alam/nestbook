@@ -109,6 +109,18 @@ class Settings(context: Context) {
         get() = prefs.getInt("trash_days", 30)
         set(value) = prefs.edit().putInt("trash_days", value).apply()
 
+    var notifyTranscript: Boolean
+        get() = prefs.getBoolean("notify_transcript", true)
+        set(value) = prefs.edit().putBoolean("notify_transcript", value).apply()
+
+    var tourSeen: Boolean
+        get() = prefs.getBoolean("tour_seen", false)
+        set(value) = prefs.edit().putBoolean("tour_seen", value).apply()
+
+    var setupDismissed: Boolean
+        get() = prefs.getBoolean("setup_dismissed", false)
+        set(value) = prefs.edit().putBoolean("setup_dismissed", value).apply()
+
     var consentSeen: Boolean
         get() = prefs.getBoolean("consent_seen", false)
         set(value) = prefs.edit().putBoolean("consent_seen", value).apply()

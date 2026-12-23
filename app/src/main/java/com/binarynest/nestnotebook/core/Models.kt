@@ -14,6 +14,9 @@ data class Notebook(
     val folderId: Long? = null,
 )
 
+/** In bytes. [trashed] is part of [recordings]. */
+data class StorageUse(val recordings: Long, val trashed: Long, val free: Long)
+
 data class Folder(val id: Long, val name: String)
 
 enum class TrashKind { NOTEBOOK, RECORDING, NOTE }

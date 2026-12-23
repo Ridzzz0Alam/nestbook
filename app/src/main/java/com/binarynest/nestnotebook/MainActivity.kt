@@ -41,9 +41,16 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
             Intent.ACTION_SEND_MULTIPLE ->
                 IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
-            else -> return
+            else -> {
+                intent.getLongExtra(EXTRA_RECORDING, 0).takeIf { it > 0 }?.let { nest.opening.value = it }
+                return
+            }
         }
         // Only content links: a file path could point at this app's own private files.
         nest.shared.value = files.filter { it.scheme == ContentResolver.SCHEME_CONTENT }
+    }
+
+    companion object {
+        const val EXTRA_RECORDING = "recording"
     }
 }

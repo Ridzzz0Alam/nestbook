@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -42,6 +43,7 @@ class TranscribeWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val recording = repository.recording(recordingId) ?: return@withContext Result.failure()
         fun fail(message: String): Result {
             repository.setStatus(recordingId, RecordingStatus.FAILED, message)
+            announce("Transcription failed", recording.title)
             return Result.failure()
         }
         fun retry(): Result {
@@ -73,6 +75,7 @@ class TranscribeWorker(context: Context, params: WorkerParameters) : CoroutineWo
             val segments = SegmentBuilder.build(result)
             if (segments.isEmpty()) return@withContext fail("No speech was found in this recording.")
             repository.saveTranscript(recordingId, segments)
+            announce("Transcript ready", recording.title)
             Result.success()
         } catch (e: ResponseLostException) {
             Log.w(TAG, "Answer lost", e)
@@ -86,6 +89,29 @@ class TranscribeWorker(context: Context, params: WorkerParameters) : CoroutineWo
         } catch (e: IllegalArgumentException) {
             Log.e(TAG, "Unreadable answer", e)
             fail("Scribe sent an answer this app can't read.")
+        }
+    }
+
+    /** Tells the person the result, unless they turned this off here or in Android's settings. */
+    private fun announce(title: String, recordingTitle: String) {
+        val manager = NotificationManagerCompat.from(applicationContext)
+        if (!applicationContext.nest.settings.notifyTranscript || !manager.areNotificationsEnabled()) return
+        val open = PendingIntent.getActivity(
+            applicationContext, recordingId.toInt(),
+            Intent(applicationContext, MainActivity::class.java).putExtra(MainActivity.EXTRA_RECORDING, recordingId),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val notification = NotificationCompat.Builder(applicationContext, NestApp.CHANNEL_READY)
+            .setSmallIcon(R.drawable.ic_notes)
+            .setContentTitle(title)
+            .setContentText(recordingTitle)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            manager.notify(READY_TAG, recordingId.toInt(), notification)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Notifications were switched off just now", e)
         }
     }
 
@@ -105,6 +131,7 @@ class TranscribeWorker(context: Context, params: WorkerParameters) : CoroutineWo
 
     companion object {
         private const val TAG = "TranscribeWorker"
+        private const val READY_TAG = "ready"
         private const val KEY_RECORDING = "recording"
         private const val KEY_DIARIZE = "diarize"
         private const val NOTIFICATION_BASE = 1000

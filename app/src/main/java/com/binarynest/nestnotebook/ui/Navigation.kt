@@ -11,6 +11,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.binarynest.nestnotebook.core.SourceRef
+import com.binarynest.nestnotebook.nest
 import com.binarynest.nestnotebook.record.RecorderService
 
 /** Where screens can go. */
@@ -21,6 +22,7 @@ class Navigator(private val go: (String) -> Unit, val back: () -> Unit) {
     fun settings() = go("settings")
     fun search() = go("search")
     fun trash() = go("trash")
+    fun tour() = go("tour")
     fun cite(ref: SourceRef) = when (ref) {
         is SourceRef.InRecording -> recording(ref.recordingId, ref.segmentIdx)
         is SourceRef.InNote -> note(ref.noteId)
@@ -43,6 +45,14 @@ fun NestNavigation() {
 
     ShareImport(nav)
 
+    val opening by context.nest.opening.collectAsStateWithLifecycle()
+    LaunchedEffect(opening) {
+        opening?.let {
+            context.nest.opening.value = null
+            nav.recording(it)
+        }
+    }
+
     val id = navArgument("id") { type = NavType.LongType }
     NavHost(controller, startDestination = "notebooks") {
         composable("notebooks") { NotebooksScreen(nav) }
@@ -54,6 +64,7 @@ fun NestNavigation() {
         composable("note/{id}", listOf(id)) { NoteScreen(it.arguments!!.getLong("id"), nav) }
         composable("settings") { SettingsScreen(nav) }
         composable("search") { SearchScreen(nav) }
+        composable("tour") { TourScreen(nav) }
         composable("trash") { TrashScreen(nav) }
     }
 }

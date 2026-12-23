@@ -26,11 +26,15 @@ class NestApp : Application() {
     /** Sound files another app shared with this one, waiting for the person to choose a notebook. */
     val shared = MutableStateFlow<List<Uri>>(emptyList())
 
+    /** The recording whose notification was tapped, until it is shown. */
+    val opening = MutableStateFlow<Long?>(null)
+
     override fun onCreate() {
         super.onCreate()
         getSystemService(NotificationManager::class.java).createNotificationChannels(
             listOf(
                 NotificationChannel(CHANNEL_RECORDING, "Recording", NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(CHANNEL_READY, "Transcript ready", NotificationManager.IMPORTANCE_DEFAULT),
                 NotificationChannel(CHANNEL_TRANSCRIPTION, "Transcription", NotificationManager.IMPORTANCE_LOW),
             ),
         )
@@ -47,6 +51,7 @@ class NestApp : Application() {
 
     companion object {
         const val CHANNEL_RECORDING = "recording"
+        const val CHANNEL_READY = "ready"
         const val CHANNEL_TRANSCRIPTION = "transcription"
     }
 }

@@ -1,5 +1,12 @@
 package com.binarynest.nestnotebook.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.selection.toggleable
+import android.text.format.Formatter
+import android.provider.Settings as AndroidSettings
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -177,9 +184,12 @@ fun SettingsScreen(nav: Navigator) {
                 }
             }
 
+            NotificationSettings()
+            StorageSettings()
+
             SettingsCard(
                 sectionLabel = "CONTEXT & PRIVACY",
-                title = "Source Budget & Storage",
+                title = "Source Budget",
                 subtitle = "Control how much transcript text is sent per AI request",
                 badge = null,
             ) {
@@ -214,6 +224,52 @@ fun SettingsScreen(nav: Navigator) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(14.dp),
                     )
+                }
+            }
+            TextButton(onClick = { nav.tour() }) { Text("Show the tour again") }
+        }
+    }
+}
+
+@Composable
+private fun NotificationSettings() {
+    val context = LocalContext.current
+    val settings = context.nest.settings
+    var on by remember { mutableStateOf(settings.notifyTranscript) }
+    SettingsCard(
+        sectionLabel = "NOTIFICATIONS",
+        title = "Transcript ready",
+        subtitle = "Tells you when a transcription finishes or fails",
+        badge = null,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().toggleable(on, role = Role.Switch) {
+                on = it
+                settings.notifyTranscript = it
+            },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Notify me", Modifier.weight(1f))
+            Switch(checked = on, onCheckedChange = null)
+        }
+        TextButton(onClick = {
+            context.startActivity(
+                Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName),
+            )
+        }) { Text("Android notification settings") }
+    }
+}
+
+@Composable
+private fun StorageSettings() {
+    val context = LocalContext.current
+    val use by rememberQuery { storageUse() }
+    SettingsCard(sectionLabel = "STORAGE", title = "On this phone", subtitle = "Space used by your recordings", badge = null) {
+        use?.let { u ->
+            listOf("Recordings" to u.recordings, "Of which in Trash" to u.trashed, "Free on this phone" to u.free).forEach { (label, bytes) ->
+                Row(Modifier.fillMaxWidth()) {
+                    Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(Formatter.formatShortFileSize(context, bytes), fontWeight = FontWeight.SemiBold)
                 }
             }
         }

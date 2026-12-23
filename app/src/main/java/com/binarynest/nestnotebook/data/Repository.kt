@@ -18,6 +18,7 @@ import com.binarynest.nestnotebook.core.SearchText
 import com.binarynest.nestnotebook.core.Segment
 import com.binarynest.nestnotebook.core.SegmentAnnotation
 import com.binarynest.nestnotebook.core.SourceRef
+import com.binarynest.nestnotebook.core.StorageUse
 import com.binarynest.nestnotebook.core.Task
 import com.binarynest.nestnotebook.core.TaskSource
 import com.binarynest.nestnotebook.core.TrashEntry
@@ -389,6 +390,11 @@ class Repository(context: Context) {
     /** Applies the "delete automatically" setting. Zero days means keep everything. */
     fun purgeTrash(days: Int) {
         if (days > 0) emptyTrash(System.currentTimeMillis() - days * 86_400_000L)
+    }
+
+    fun storageUse(): StorageUse {
+        val trashed = list(Schema.TRASHED_FILES, Long.MAX_VALUE, Long.MAX_VALUE) { File(it.getString(0)).length() }.sum()
+        return StorageUse(audioDir.listFiles().orEmpty().sumOf { it.length() }, trashed, audioDir.usableSpace)
     }
 
     // Chat

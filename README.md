@@ -17,14 +17,18 @@ Set a spending limit with each provider if they offer one. Never put a key in th
 
 ## What works in this version
 
-- Notebooks with their own language, technical terms and AI instructions
+- Notebooks with their own language, technical terms and AI instructions, grouped in folders
 - Recording with the screen locked, with pause, a level meter and a warning when another app takes the microphone
-- Import of existing sound files
+- Import of existing sound files, also by sharing them from another app
+- Playback from 0.75× to 2×, with adjustable skip buttons, that continues where you stopped
 - Transcripts with speakers. Tap a word to hear it, tap a speaker to name them, hold a paragraph to correct it
 - AI notes: summary, key terms, exam questions, decisions and tasks
 - Chat with a notebook, using only the sources you choose, with links to the moment in the recording
 - Search across all transcripts and notes, with or without accents
-- Markdown export
+- A task list per notebook. The AI can fill it from your recordings, with links to the moment each task was said
+- Highlights and comments on transcripts
+- Markdown export, including tasks, highlights and comments
+- Trash for notebooks, recordings and notes, emptied automatically after 30 days unless you change it
 
 Providers: OpenRouter, Anthropic, OpenAI, Gemini, Ollama Cloud, DeepSeek, and any other OpenAI-compatible address that uses https.
 
@@ -47,6 +51,10 @@ Live transcript while recording, flashcards, PDF and slide import, a different A
 | `record` | Recording service and audio files |
 | `ai` | Transcription in the background, notes and chat |
 | `ui` | Screens, in Jetpack Compose |
+
+To try something without touching your own data, build with `./gradlew installDebug -PappIdSuffix=.uitest`. That installs a separate copy of the app. Gradle needs JDK 17 or 21; it doesn't run on 25.
+
+When you change the database, raise `Schema.VERSION`, add a step to `upgradeFrom` and cover it in `SchemaTest`.
 
 To add a provider with an OpenAI-compatible API, add one line to `ProviderPreset` in `core/Llm.kt`.
 

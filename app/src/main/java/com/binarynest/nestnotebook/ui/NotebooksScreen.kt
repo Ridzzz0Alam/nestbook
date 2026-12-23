@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,7 +81,7 @@ fun NotebooksScreen(nav: Navigator) {
     val startRecording = rememberRecordStarter(onStarted = { nav.notebook(it) })
     var adding by rememberSaveable { mutableStateOf(false) }
     var pickingForRecord by rememberSaveable { mutableStateOf(false) }
-    var setupDismissed by rememberSaveable { mutableStateOf(false) }
+    var setupDismissed by remember { mutableStateOf(settings.setupDismissed) }
     val writer = rememberWriter()
     var chosenFolder by rememberSaveable { mutableStateOf<Long?>(null) }
     var addingFolder by rememberSaveable { mutableStateOf(false) }
@@ -91,6 +92,13 @@ fun NotebooksScreen(nav: Navigator) {
 
     val hasAnyKey = settings.scribeKey.isNotEmpty() || settings.llmKey(settings.provider).isNotEmpty()
     val list = notebooks
+    LaunchedEffect(list?.isEmpty()) {
+        // Only for someone new: a person with notebooks already knows the app.
+        if (list?.isEmpty() == true && !settings.tourSeen) {
+            settings.tourSeen = true
+            nav.tour()
+        }
+    }
     val folder = folders?.firstOrNull { it.id == chosenFolder }
     val shown = if (folder == null) list.orEmpty() else list.orEmpty().filter { it.folderId == folder.id }
     val activeRecorder = recorder as? RecorderState.Active
@@ -140,7 +148,10 @@ fun NotebooksScreen(nav: Navigator) {
             if (!hasAnyKey && !setupDismissed) {
                 SetupPromptCard(
                     onOpenSettings = { nav.settings() },
-                    onDismiss = { setupDismissed = true },
+                    onDismiss = {
+                        setupDismissed = true
+                        settings.setupDismissed = true
+                    },
                 )
             }
             when {
