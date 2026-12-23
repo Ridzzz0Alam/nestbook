@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +27,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -129,6 +131,28 @@ fun SettingsScreen(nav: Navigator) {
                 }
                 // A new key makes the fields below start again with the chosen provider's own values.
                 androidx.compose.runtime.key(provider) { ProviderSettings(provider) }
+            }
+
+            SettingsCard(
+                sectionLabel = "TRASH",
+                title = "Delete automatically",
+                subtitle = "How long deleted things can still be restored. Checked when the app starts and when you open Trash.",
+                badge = null,
+            ) {
+                var days by remember { mutableStateOf(settings.trashDays) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(7, 30, 90, 0).forEach { option ->
+                        FilterChip(
+                            selected = days == option,
+                            onClick = {
+                                days = option
+                                settings.trashDays = option
+                            },
+                            label = { Text(if (option == 0) "Never" else "$option days") },
+                            colors = chipColors(),
+                        )
+                    }
+                }
             }
 
             SettingsCard(

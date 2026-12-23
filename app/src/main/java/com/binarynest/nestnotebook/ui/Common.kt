@@ -81,6 +81,8 @@ import com.binarynest.nestnotebook.core.MarkdownLite
 import com.binarynest.nestnotebook.core.MdBlock
 import com.binarynest.nestnotebook.core.SourceRef
 import com.binarynest.nestnotebook.data.Repository
+import com.binarynest.nestnotebook.core.Notebook
+import com.binarynest.nestnotebook.record.RecorderState
 import com.binarynest.nestnotebook.nest
 import com.binarynest.nestnotebook.record.RecorderService
 import java.io.File
@@ -282,13 +284,13 @@ fun IconAction(icon: Int, label: String, enabled: Boolean = true, tint: Color = 
 }
 
 @Composable
-fun MoreMenu(items: List<Pair<String, () -> Unit>>) {
+fun MoreMenu(items: List<Pair<String, () -> Unit>>, label: String = "More") {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconAction(R.drawable.ic_more, "More") { open = true }
+        IconAction(R.drawable.ic_more, label) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            items.forEach { (label, action) ->
-                DropdownMenuItem(text = { Text(label) }, onClick = {
+            items.forEach { (text, action) ->
+                DropdownMenuItem(text = { Text(text) }, onClick = {
                     open = false
                     action()
                 })
@@ -390,6 +392,19 @@ fun ConfirmDialog(title: String, text: String, action: String, onDismiss: () -> 
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** Refuses while something is being recorded, since the recording could belong to this notebook. */
+@Composable
+fun DeleteNotebookDialog(notebook: Notebook, onDismiss: () -> Unit, onDelete: () -> Unit) {
+    val context = LocalContext.current
+    ConfirmDialog(
+        "Move \"${notebook.name}\" to the trash?",
+        "Its recordings, transcripts, notes, tasks and chat go with it. You can restore it from Trash.",
+        "Move to trash", onDismiss,
+    ) {
+        if (RecorderService.state.value != RecorderState.Idle) context.toast("Stop the recording first.") else onDelete()
+    }
 }
 
 @Composable

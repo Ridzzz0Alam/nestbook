@@ -2,12 +2,18 @@ package com.binarynest.nestnotebook.core
 
 /** The database definition. Kept free of Android classes so that it can be tested on any computer. */
 object Schema {
-    const val VERSION = 2
+    private const val FOLDERS_TABLE =
+        "CREATE TABLE folders(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_at INTEGER NOT NULL)"
+    private const val TRASHED_NOTEBOOKS = "(SELECT id FROM notebooks WHERE deleted_at IS NOT NULL)"
+
+    const val VERSION = 3
 
     val create = listOf(
+        FOLDERS_TABLE,
         """CREATE TABLE notebooks(
             id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, language TEXT NOT NULL DEFAULT '',
-            keyterms TEXT NOT NULL DEFAULT '', instructions TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)""",
+            keyterms TEXT NOT NULL DEFAULT '', instructions TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL,
+            folder_id INTEGER REFERENCES folders(id) ON DELETE SET NULL, deleted_at INTEGER)""",
         """CREATE TABLE recordings(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             notebook_id INTEGER NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,
@@ -35,7 +41,8 @@ object Schema {
         """CREATE TABLE tasks(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             notebook_id INTEGER NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,
-            text TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)""",
+            text TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL,
+            recording_id INTEGER REFERENCES recordings(id) ON DELETE SET NULL, segment_idx INTEGER)""",
         "CREATE INDEX tasks_notebook ON tasks(notebook_id)",
         """CREATE TABLE chat(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -44,8 +51,13 @@ object Schema {
         "CREATE INDEX chat_notebook ON chat(notebook_id)",
     ) + fullText("segments", "text") + fullText("notes", "title, body")
 
-    /** Applied one version at a time to existing databases without dropping anything. */
-    val upgrade = listOf(
+    /** What an existing database of version [old] still needs. Only adds; never drops the person's data. */
+    fun upgradeFrom(old: Int): List<String> = buildList {
+        if (old < 2) addAll(toVersion2)
+        if (old < 3) addAll(toVersion3)
+    }
+
+    private val toVersion2 = listOf(
         "ALTER TABLE recordings ADD COLUMN deleted_at INTEGER",
         "ALTER TABLE notes ADD COLUMN deleted_at INTEGER",
         """CREATE TABLE annotations(
@@ -57,6 +69,14 @@ object Schema {
             notebook_id INTEGER NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,
             text TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)""",
         "CREATE INDEX tasks_notebook ON tasks(notebook_id)",
+    )
+
+    private val toVersion3 = listOf(
+        FOLDERS_TABLE,
+        "ALTER TABLE notebooks ADD COLUMN folder_id INTEGER REFERENCES folders(id) ON DELETE SET NULL",
+        "ALTER TABLE notebooks ADD COLUMN deleted_at INTEGER",
+        "ALTER TABLE tasks ADD COLUMN recording_id INTEGER REFERENCES recordings(id) ON DELETE SET NULL",
+        "ALTER TABLE tasks ADD COLUMN segment_idx INTEGER",
     )
 
     /** An FTS4 index that reads its text from [table]; triggers keep the two in step. */
@@ -75,14 +95,28 @@ object Schema {
 
     const val SEARCH_SEGMENTS = """SELECT r.notebook_id, r.id, s.idx, r.title, s.text, s.start_ms, r.created_at
         FROM segments_fts f JOIN segments s ON s.id = f.docid JOIN recordings r ON r.id = s.recording_id
-        WHERE segments_fts MATCH ? AND r.deleted_at IS NULL
+        WHERE segments_fts MATCH ? AND r.deleted_at IS NULL AND r.notebook_id NOT IN $TRASHED_NOTEBOOKS
         ORDER BY r.created_at DESC, s.idx LIMIT 100"""
 
     const val SEARCH_NOTES = """SELECT n.notebook_id, n.id, n.title, n.body, n.updated_at
         FROM notes_fts f JOIN notes n ON n.id = f.docid
-        WHERE notes_fts MATCH ? AND n.deleted_at IS NULL ORDER BY n.updated_at DESC LIMIT 50"""
+        WHERE notes_fts MATCH ? AND n.deleted_at IS NULL AND n.notebook_id NOT IN $TRASHED_NOTEBOOKS ORDER BY n.updated_at DESC LIMIT 50"""
 
     const val NOTEBOOKS = """SELECT n.id, n.name, n.language, n.keyterms, n.instructions, n.created_at,
         (SELECT COUNT(*) FROM recordings r WHERE r.notebook_id = n.id AND r.deleted_at IS NULL),
-        (SELECT COUNT(*) FROM notes t WHERE t.notebook_id = n.id AND t.deleted_at IS NULL) FROM notebooks n"""
+        (SELECT COUNT(*) FROM notes t WHERE t.notebook_id = n.id AND t.deleted_at IS NULL),
+        n.folder_id FROM notebooks n"""
+
+    /** Things inside a trashed notebook are not listed: they come back, or go, with the notebook. */
+    const val TRASH = """SELECT 'NOTEBOOK' AS kind, id, name AS title, 0 AS duration_ms, deleted_at
+            FROM notebooks WHERE deleted_at IS NOT NULL
+        UNION ALL SELECT 'RECORDING', id, title, duration_ms, deleted_at
+            FROM recordings WHERE deleted_at IS NOT NULL AND notebook_id NOT IN $TRASHED_NOTEBOOKS
+        UNION ALL SELECT 'NOTE', id, title, 0, deleted_at
+            FROM notes WHERE deleted_at IS NOT NULL AND notebook_id NOT IN $TRASHED_NOTEBOOKS
+        ORDER BY 5 DESC"""
+
+    /** Audio files that belong to anything put in the trash at or before the given time (used twice). */
+    const val TRASHED_FILES = """SELECT file_path FROM recordings WHERE deleted_at <= CAST(? AS INTEGER)
+        OR notebook_id IN (SELECT id FROM notebooks WHERE deleted_at <= CAST(? AS INTEGER))"""
 }

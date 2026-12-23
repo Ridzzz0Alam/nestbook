@@ -32,6 +32,7 @@ class NestApp : Application() {
         // Nothing can be recording yet in a new process, so these were cut off by a crash or a flat battery.
         recovery = scope.launch(Dispatchers.IO) {
             repository.unfinishedRecordings().forEach { AudioFiles.finish(repository, it) }
+            repository.purgeTrash(settings.trashDays)
         }
     }
 

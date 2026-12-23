@@ -6,6 +6,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.binarynest.nestnotebook.core.ChatMessage
+import com.binarynest.nestnotebook.core.Folder
 import com.binarynest.nestnotebook.core.Note
 import com.binarynest.nestnotebook.core.Notebook
 import com.binarynest.nestnotebook.core.Recording
@@ -17,6 +18,8 @@ import com.binarynest.nestnotebook.core.Segment
 import com.binarynest.nestnotebook.core.SegmentAnnotation
 import com.binarynest.nestnotebook.core.SourceRef
 import com.binarynest.nestnotebook.core.Task
+import com.binarynest.nestnotebook.core.TrashEntry
+import com.binarynest.nestnotebook.core.TrashKind
 import com.binarynest.nestnotebook.core.formatTime
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -36,8 +39,7 @@ private class Db(context: Context) : SQLiteOpenHelper(context, "nest.db", null, 
     override fun onCreate(db: SQLiteDatabase) = Schema.create.forEach(db::execSQL)
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Never drop the person's data: only add new tables and columns.
-        if (oldVersion < 2) Schema.upgrade.forEach(db::execSQL)
+        Schema.upgradeFrom(oldVersion).forEach(db::execSQL)
     }
 }
 
@@ -80,23 +82,47 @@ class Repository(context: Context) {
     // Notebooks
 
     private val readNotebook = { c: Cursor ->
-        Notebook(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getLong(5), c.getInt(6), c.getInt(7))
+        Notebook(
+            c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getLong(5), c.getInt(6), c.getInt(7),
+            if (c.isNull(8)) null else c.getLong(8),
+        )
     }
 
-    fun notebooks(): List<Notebook> = list(Schema.NOTEBOOKS + " ORDER BY n.created_at DESC", read = readNotebook)
+    fun notebooks(): List<Notebook> = list(Schema.NOTEBOOKS + " WHERE n.deleted_at IS NULL ORDER BY n.created_at DESC", read = readNotebook)
 
     fun notebook(id: Long): Notebook? = list(Schema.NOTEBOOKS + " WHERE n.id = ?", id, read = readNotebook).firstOrNull()
 
-    fun addNotebook(name: String, language: String): Long =
-        insert("notebooks", "name" to name, "language" to language, "created_at" to System.currentTimeMillis())
+    fun addNotebook(name: String, language: String, folderId: Long? = null): Long = insert(
+        "notebooks",
+        "name" to name, "language" to language, "folder_id" to folderId, "created_at" to System.currentTimeMillis(),
+    )
 
     fun updateNotebook(id: Long, name: String, language: String, keyterms: String, instructions: String) =
         update("notebooks", id, "name" to name, "language" to language, "keyterms" to keyterms, "instructions" to instructions)
 
-    fun deleteNotebook(id: Long) {
+    fun moveNotebook(id: Long, folderId: Long?) = update("notebooks", id, "folder_id" to folderId)
+
+    fun deleteNotebook(id: Long) = update("notebooks", id, "deleted_at" to System.currentTimeMillis())
+
+    private fun deleteNotebookForever(id: Long) {
         val files = list("$recordingColumns WHERE notebook_id = ?", id, read = readRecording).map { it.filePath }
         db.delete("notebooks", "id = ?", arrayOf(id.toString()))
         files.forEach { File(it).delete() }
+        changed()
+    }
+
+    // Folders
+
+    fun folders(): List<Folder> =
+        list("SELECT id, name FROM folders ORDER BY name COLLATE NOCASE") { Folder(it.getLong(0), it.getString(1)) }
+
+    fun addFolder(name: String): Long = insert("folders", "name" to name, "created_at" to System.currentTimeMillis())
+
+    fun renameFolder(id: Long, name: String) = update("folders", id, "name" to name)
+
+    /** The notebooks inside stay, without a folder. */
+    fun deleteFolder(id: Long) {
+        db.delete("folders", "id = ?", arrayOf(id.toString()))
         changed()
     }
 
@@ -114,9 +140,6 @@ class Repository(context: Context) {
         list("$recordingColumns WHERE notebook_id = ? AND deleted_at IS NULL ORDER BY created_at DESC", notebookId, read = readRecording)
 
     fun recording(id: Long): Recording? = list("$recordingColumns WHERE id = ?", id, read = readRecording).firstOrNull()
-
-    fun trashedRecordings(): List<Recording> =
-        list("$recordingColumns WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC", read = readRecording)
 
     fun unfinishedRecordings(): List<Recording> =
         list("$recordingColumns WHERE status = ? AND deleted_at IS NULL", RecordingStatus.RECORDING, read = readRecording)
@@ -137,9 +160,7 @@ class Repository(context: Context) {
 
     fun deleteRecording(id: Long) = update("recordings", id, "deleted_at" to System.currentTimeMillis())
 
-    fun restoreRecording(id: Long) = update("recordings", id, "deleted_at" to null)
-
-    fun deleteRecordingForever(id: Long) {
+    private fun deleteRecordingForever(id: Long) {
         val path = recording(id)?.filePath
         db.delete("recordings", "id = ?", arrayOf(id.toString()))
         path?.let { File(it).delete() }
@@ -261,9 +282,6 @@ class Repository(context: Context) {
 
     fun note(id: Long): Note? = list("$noteColumns WHERE id = ?", id, read = readNote).firstOrNull()
 
-    fun trashedNotes(): List<Note> =
-        list("$noteColumns WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC", read = readNote)
-
     fun addNote(notebookId: Long, title: String, body: String, aiGenerated: Boolean): Long = insert(
         "notes", "notebook_id" to notebookId, "title" to title, "body" to body,
         "ai" to (if (aiGenerated) 1 else 0), "updated_at" to System.currentTimeMillis(),
@@ -274,19 +292,50 @@ class Repository(context: Context) {
 
     fun deleteNote(id: Long) = update("notes", id, "deleted_at" to System.currentTimeMillis())
 
-    fun restoreNote(id: Long) = update("notes", id, "deleted_at" to null)
+    // Trash
 
-    fun deleteNoteForever(id: Long) {
-        db.delete("notes", "id = ?", arrayOf(id.toString()))
+    fun trash(): List<TrashEntry> = list(Schema.TRASH) {
+        TrashEntry(TrashKind.valueOf(it.getString(0)), it.getLong(1), it.getString(2), it.getLong(3), it.getLong(4))
+    }
+
+    fun restore(entry: TrashEntry) = update(
+        when (entry.kind) {
+            TrashKind.NOTEBOOK -> "notebooks"
+            TrashKind.RECORDING -> "recordings"
+            TrashKind.NOTE -> "notes"
+        },
+        entry.id, "deleted_at" to null,
+    )
+
+    fun deleteForever(entry: TrashEntry) = when (entry.kind) {
+        TrashKind.NOTEBOOK -> deleteNotebookForever(entry.id)
+        TrashKind.RECORDING -> deleteRecordingForever(entry.id)
+        TrashKind.NOTE -> {
+            db.delete("notes", "id = ?", arrayOf(entry.id.toString()))
+            changed()
+        }
+    }
+
+    /** Removes for good what was put in the trash at or before [until]. */
+    fun emptyTrash(until: Long = Long.MAX_VALUE) {
+        val files = list(Schema.TRASHED_FILES, until, until) { it.getString(0) }
+        val db = db
+        db.beginTransaction()
+        try {
+            for (table in listOf("notebooks", "recordings", "notes")) {
+                db.delete(table, "deleted_at <= CAST(? AS INTEGER)", arrayOf(until.toString()))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        files.forEach { File(it).delete() }
         changed()
     }
 
-    fun emptyTrash() {
-        val files = list("SELECT file_path FROM recordings WHERE deleted_at IS NOT NULL") { it.getString(0) }
-        db.delete("recordings", "deleted_at IS NOT NULL", null)
-        db.delete("notes", "deleted_at IS NOT NULL", null)
-        files.forEach { File(it).delete() }
-        changed()
+    /** Applies the "delete automatically" setting. Zero days means keep everything. */
+    fun purgeTrash(days: Int) {
+        if (days > 0) emptyTrash(System.currentTimeMillis() - days * 86_400_000L)
     }
 
     // Chat

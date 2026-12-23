@@ -88,6 +88,11 @@ class Settings(context: Context) {
         get() = prefs.getInt("max_source_chars", 240_000)
         set(value) = prefs.edit().putInt("max_source_chars", value).apply()
 
+    /** Days before things in the trash are removed for good; 0 keeps them. */
+    var trashDays: Int
+        get() = prefs.getInt("trash_days", 30)
+        set(value) = prefs.edit().putInt("trash_days", value).apply()
+
     var consentSeen: Boolean
         get() = prefs.getBoolean("consent_seen", false)
         set(value) = prefs.edit().putBoolean("consent_seen", value).apply()

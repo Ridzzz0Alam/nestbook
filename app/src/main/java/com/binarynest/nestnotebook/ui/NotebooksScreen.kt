@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -74,15 +75,24 @@ fun NotebooksScreen(nav: Navigator) {
     val context = LocalContext.current
     val settings = context.nest.settings
     val notebooks by rememberQuery { notebooks() }
+    val folders by rememberQuery { folders() }
     val recorder by RecorderService.state.collectAsStateWithLifecycle()
     val startRecording = rememberRecordStarter(onStarted = { nav.notebook(it) })
     var adding by rememberSaveable { mutableStateOf(false) }
     var pickingForRecord by rememberSaveable { mutableStateOf(false) }
     var setupDismissed by rememberSaveable { mutableStateOf(false) }
     val writer = rememberWriter()
+    var chosenFolder by rememberSaveable { mutableStateOf<Long?>(null) }
+    var addingFolder by rememberSaveable { mutableStateOf(false) }
+    var renamingFolder by rememberSaveable { mutableStateOf(false) }
+    var deletingFolder by rememberSaveable { mutableStateOf(false) }
+    var moving by remember { mutableStateOf<Notebook?>(null) }
+    var deleting by remember { mutableStateOf<Notebook?>(null) }
 
     val hasAnyKey = settings.scribeKey.isNotEmpty() || settings.llmKey(settings.provider).isNotEmpty()
     val list = notebooks
+    val folder = folders?.firstOrNull { it.id == chosenFolder }
+    val shown = if (folder == null) list.orEmpty() else list.orEmpty().filter { it.folderId == folder.id }
     val activeRecorder = recorder as? RecorderState.Active
 
     Scaffold(
@@ -142,33 +152,59 @@ fun NotebooksScreen(nav: Navigator) {
                     actionLabel = "Create your first notebook",
                     onAction = { adding = true },
                 )
-                else -> LazyColumn(
-                    Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    item(key = "header") {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                "MY NOTEBOOKS",
-                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                count(list.size, "notebook"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                else -> {
+                    FolderChips(folders.orEmpty(), folder?.id, onSelect = { chosenFolder = it }, onNew = { addingFolder = true })
+                    LazyColumn(
+                        Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        item(key = "header") {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    folder?.name?.uppercase() ?: "MY NOTEBOOKS",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    count(shown.size, "notebook"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (folder != null) {
+                                    MoreMenu(
+                                        listOf("Rename folder" to { renamingFolder = true }, "Delete folder" to { deletingFolder = true }),
+                                        label = "Folder options",
+                                    )
+                                }
+                            }
                         }
-                    }
-                    items(list, key = { it.id }) { notebook ->
-                        val isRecordingHere = activeRecorder?.notebookId == notebook.id
-                        NotebookCard(notebook, isRecordingHere) { nav.notebook(notebook.id) }
+                        if (shown.isEmpty()) {
+                            item(key = "empty") {
+                                Text(
+                                    "This folder is empty. Use the menu on a notebook to move it here, or press New.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp),
+                                )
+                            }
+                        }
+                        items(shown, key = { it.id }) { notebook ->
+                            val isRecordingHere = activeRecorder?.notebookId == notebook.id
+                            NotebookCard(
+                                notebook, isRecordingHere,
+                                onMove = { moving = notebook },
+                                onDelete = { deleting = notebook },
+                            ) { nav.notebook(notebook.id) }
+                        }
                     }
                 }
             }
@@ -177,8 +213,26 @@ fun NotebooksScreen(nav: Navigator) {
 
     if (adding) {
         NewNotebookSheet(onDismiss = { adding = false }) { name, language ->
-            writer.write { addNotebook(name, language) }
+            writer.write { addNotebook(name, language, folder?.id) }
         }
+    }
+    if (addingFolder) {
+        TextDialog("New folder", "", onDismiss = { addingFolder = false }) { name -> writer.write { addFolder(name) } }
+    }
+    if (folder != null && renamingFolder) {
+        TextDialog("Rename folder", folder.name, onDismiss = { renamingFolder = false }) { name ->
+            writer.write { renameFolder(folder.id, name) }
+        }
+    }
+    if (folder != null && deletingFolder) {
+        ConfirmDialog(
+            "Delete the folder \"${folder.name}\"?", "The notebooks inside are kept, without a folder.",
+            "Delete folder", onDismiss = { deletingFolder = false },
+        ) { writer.write { deleteFolder(folder.id) } }
+    }
+    moving?.let { notebook -> MoveToFolderSheet(notebook) { moving = null } }
+    deleting?.let { notebook ->
+        DeleteNotebookDialog(notebook, onDismiss = { deleting = null }) { writer.write { deleteNotebook(notebook.id) } }
     }
 
     if (pickingForRecord && !list.isNullOrEmpty()) {
@@ -353,7 +407,13 @@ private fun SetupPromptCard(onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun NotebookCard(notebook: Notebook, isRecordingHere: Boolean, onClick: () -> Unit) {
+private fun NotebookCard(
+    notebook: Notebook,
+    isRecordingHere: Boolean,
+    onMove: () -> Unit,
+    onDelete: () -> Unit,
+    onClick: () -> Unit,
+) {
     Card(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
@@ -365,7 +425,7 @@ private fun NotebookCard(notebook: Notebook, isRecordingHere: Boolean, onClick: 
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            Modifier.padding(start = 16.dp, end = 4.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -425,6 +485,10 @@ private fun NotebookCard(notebook: Notebook, isRecordingHere: Boolean, onClick: 
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            MoreMenu(
+                listOf("Move to folder" to onMove, "Delete" to onDelete),
+                label = "Options for ${notebook.name}",
+            )
         }
     }
 }
@@ -491,6 +555,7 @@ private fun QuickRecordNotebookSheet(
             Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(bottom = 20.dp),
         ) {
             Text(

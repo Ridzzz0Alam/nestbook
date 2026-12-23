@@ -119,7 +119,7 @@ private const val NOTES = 1
 private const val CHAT = 2
 private const val TASKS = 3
 
-private enum class NotebookDialog { EDIT, DELETE, CLEAR_CHAT, SOURCES }
+private enum class NotebookDialog { EDIT, MOVE, DELETE, CLEAR_CHAT, SOURCES }
 
 @Composable
 fun NotebookScreen(id: Long, nav: Navigator) {
@@ -169,6 +169,7 @@ fun NotebookScreen(id: Long, nav: Navigator) {
                 MoreMenu(
                     listOf<Pair<String, () -> Unit>>(
                         "Notebook settings" to { dialog = NotebookDialog.EDIT },
+                        "Move to folder" to { dialog = NotebookDialog.MOVE },
                         "Import audio file" to { importAudio.launch("audio/*") },
                         "Export as Markdown" to { export(current?.name ?: "Notebook") { exportNotebook(context.nest.repository, id) } },
                         "Clear chat" to { dialog = NotebookDialog.CLEAR_CHAT },
@@ -201,7 +202,8 @@ fun NotebookScreen(id: Long, nav: Navigator) {
             if (tab == NOTES) {
                 ExtendedFloatingActionButton(
                     text = { Text("New note", fontWeight = FontWeight.SemiBold) },
-                    icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
+                    // The button hides its text from screen readers, so the icon carries the label.
+                    icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = "New note") },
                     shape = RoundedCornerShape(50),
                     containerColor = OtterBlue,
                     contentColor = Color.White,
@@ -277,13 +279,9 @@ fun NotebookScreen(id: Long, nav: Navigator) {
     val close = { dialog = null }
     when (dialog) {
         NotebookDialog.EDIT -> current?.let { EditNotebookSheet(it, close) }
-        NotebookDialog.DELETE -> ConfirmDialog(
-            "Delete this notebook?", "All its recordings, transcripts, notes and chat are removed from this phone for good.",
-            "Delete", close,
-        ) {
-            if (recorder != RecorderState.Idle) {
-                context.toast("Stop the recording first.")
-            } else {
+        NotebookDialog.MOVE -> current?.let { MoveToFolderSheet(it, close) }
+        NotebookDialog.DELETE -> current?.let {
+            DeleteNotebookDialog(it, close) {
                 nav.back()
                 writer.write { deleteNotebook(id) }
             }

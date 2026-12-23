@@ -11,6 +11,20 @@ data class Notebook(
     val createdAt: Long,
     val recordingCount: Int = 0,
     val noteCount: Int = 0,
+    val folderId: Long? = null,
+)
+
+data class Folder(val id: Long, val name: String)
+
+enum class TrashKind { NOTEBOOK, RECORDING, NOTE }
+
+data class TrashEntry(
+    val kind: TrashKind,
+    val id: Long,
+    val title: String,
+    /** Zero for anything but a recording. */
+    val durationMs: Long,
+    val deletedAt: Long,
 )
 
 enum class RecordingStatus { RECORDING, READY, TRANSCRIBING, DONE, FAILED, BROKEN }
