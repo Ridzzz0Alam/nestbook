@@ -1,7 +1,5 @@
 package com.binarynest.nestnotebook.ui
 
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.selection.selectable
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -27,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -42,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -61,6 +61,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -82,12 +83,12 @@ import com.binarynest.nestnotebook.core.Inline
 import com.binarynest.nestnotebook.core.Languages
 import com.binarynest.nestnotebook.core.MarkdownLite
 import com.binarynest.nestnotebook.core.MdBlock
+import com.binarynest.nestnotebook.core.Notebook
 import com.binarynest.nestnotebook.core.SourceRef
 import com.binarynest.nestnotebook.data.Repository
-import com.binarynest.nestnotebook.core.Notebook
-import com.binarynest.nestnotebook.record.RecorderState
 import com.binarynest.nestnotebook.nest
 import com.binarynest.nestnotebook.record.RecorderService
+import com.binarynest.nestnotebook.record.RecorderState
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -349,15 +350,15 @@ fun EmptyState(
         if (icon != null) {
             Box(
                 Modifier
-                    .size(72.dp)
-                    .clip(CircleShape)
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(16.dp))
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painterResource(icon),
                     contentDescription = null,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(26.dp),
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }
@@ -365,7 +366,7 @@ fun EmptyState(
         }
         Text(
             title,
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
         )

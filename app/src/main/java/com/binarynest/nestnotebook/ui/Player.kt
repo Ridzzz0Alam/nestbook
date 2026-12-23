@@ -3,13 +3,12 @@ package com.binarynest.nestnotebook.ui
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.util.Log
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,10 +17,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -38,14 +36,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.binarynest.nestnotebook.R
 import com.binarynest.nestnotebook.core.formatTime
 import com.binarynest.nestnotebook.nest
@@ -187,7 +188,13 @@ fun rememberPlayer(recordingId: Long, path: String?, durationMs: Long): Player {
 private fun speedLabel(speed: Float) = "${speed.toString().removeSuffix(".0")}×"
 
 @Composable
-fun PlayerBar(player: Player, durationMs: Long) {
+fun PlayerBar(
+    player: Player,
+    durationMs: Long,
+    /** Both act on the paragraph being played; null without a transcript. */
+    onComment: (() -> Unit)? = null,
+    onHighlight: (() -> Unit)? = null,
+) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     val settings = LocalContext.current.nest.settings
     val skip = remember { settings.skipSeconds }
@@ -217,50 +224,39 @@ fun PlayerBar(player: Player, durationMs: Long) {
                         dragging = null
                     },
                     valueRange = 0f..durationMs.coerceAtLeast(1).toFloat(),
-                    colors = SliderDefaults.colors(
-                        thumbColor = MaterialTheme.colorScheme.primary,
-                        activeTrackColor = MaterialTheme.colorScheme.primary,
-                        inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    ),
+                    thumb = { Box(Modifier.size(16.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)) },
+                    track = { state ->
+                        SliderDefaults.Track(
+                            state,
+                            Modifier.height(4.dp),
+                            colors = SliderDefaults.colors(
+                                activeTrackColor = MaterialTheme.colorScheme.primary,
+                                inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            ),
+                            drawStopIndicator = null,
+                            thumbTrackGapSize = 0.dp,
+                        )
+                    },
                     modifier = Modifier.fillMaxWidth().height(32.dp),
                 )
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        formatTime(shownMs),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        "${formatTime(shownMs)} / ${formatTime(durationMs)}",
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
                     )
-                    Text(
-                        formatTime(durationMs),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        Surface(
-                            onClick = { choosingSpeed = true },
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        ) {
-                            Text(
-                                speedLabel(player.speed),
-                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                    .semantics { contentDescription = "Playback speed ${speedLabel(player.speed)}" },
-                            )
-                        }
+                    Box {
+                        Text(
+                            speedLabel(player.speed),
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(role = Role.DropdownList) { choosingSpeed = true }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .semantics { contentDescription = "Playback speed ${speedLabel(player.speed)}" },
+                        )
                         DropdownMenu(expanded = choosingSpeed, onDismissRequest = { choosingSpeed = false }) {
                             Player.SPEEDS.forEach { speed ->
                                 DropdownMenuItem(
@@ -276,43 +272,35 @@ fun PlayerBar(player: Player, durationMs: Long) {
                             }
                         }
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        IconAction(
-                            R.drawable.ic_rewind,
-                            "Back $skip seconds",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        ) { player.seek(player.positionMs - skip * 1000L) }
-
-                        FilledIconButton(
-                            onClick = { player.toggle() },
-                            modifier = Modifier
-                                .size(52.dp)
-                                .shadow(6.dp, CircleShape, ambientColor = MaterialTheme.colorScheme.primary, spotColor = MaterialTheme.colorScheme.primary),
-                            shape = CircleShape,
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                        ) {
-                            Icon(
-                                painterResource(if (player.playing) R.drawable.ic_pause else R.drawable.ic_play),
-                                contentDescription = if (player.playing) "Pause" else "Play",
-                                modifier = Modifier.size(26.dp),
-                            )
-                        }
-
-                        IconAction(
-                            R.drawable.ic_forward,
-                            "Forward $skip seconds",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        ) { player.seek(player.positionMs + skip * 1000L) }
-                    }
-                    Spacer(Modifier.weight(1f))
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = if (onComment != null) Arrangement.SpaceBetween else Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
+                ) {
+                    if (onComment != null) CircleAction(R.drawable.ic_comment, "Comment on this paragraph", 48.dp, onClick = onComment)
+                    SkipButton(skip, forward = false) { player.seek(player.positionMs - skip * 1000L) }
+                    CircleAction(
+                        if (player.playing) R.drawable.ic_pause else R.drawable.ic_play, if (player.playing) "Pause" else "Play", 60.dp,
+                        container = MaterialTheme.colorScheme.primary, content = MaterialTheme.colorScheme.onPrimary,
+                    ) { player.toggle() }
+                    SkipButton(skip, forward = true) { player.seek(player.positionMs + skip * 1000L) }
+                    if (onHighlight != null) CircleAction(R.drawable.ic_highlight, "Highlight this paragraph", 48.dp, onClick = onHighlight)
                 }
             }
         }
+    }
+}
+
+/** A round arrow with the number of seconds inside. */
+@Composable
+private fun SkipButton(seconds: Int, forward: Boolean, onClick: () -> Unit) = IconButton(onClick = onClick) {
+    Box(contentAlignment = Alignment.Center) {
+        Icon(
+            painterResource(R.drawable.ic_replay),
+            contentDescription = if (forward) "Forward $seconds seconds" else "Back $seconds seconds",
+            modifier = Modifier.size(34.dp).graphicsLayer { scaleX = if (forward) -1f else 1f },
+        )
+        Text("$seconds", fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 3.dp).clearAndSetSemantics {})
     }
 }

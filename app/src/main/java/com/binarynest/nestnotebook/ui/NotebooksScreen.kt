@@ -7,29 +7,23 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -37,8 +31,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,7 +38,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,11 +49,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.binarynest.nestnotebook.R
 import com.binarynest.nestnotebook.core.Languages
 import com.binarynest.nestnotebook.core.Notebook
-import com.binarynest.nestnotebook.core.SearchHit
 import com.binarynest.nestnotebook.core.formatTime
 import com.binarynest.nestnotebook.record.RecorderState
 
@@ -384,169 +373,6 @@ fun PickNotebookSheet(
             ) {
                 Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(18.dp))
                 Text("Create new notebook", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
-            }
-        }
-    }
-}
-
-@Composable
-fun SearchScreen(nav: Navigator) {
-    var text by rememberSaveable { mutableStateOf("") }
-    var kind by rememberSaveable { mutableStateOf(0) }
-    var period by rememberSaveable { mutableStateOf(0) }
-    val hits by rememberQuery(text) { if (text.trim().length < 2) emptyList<SearchHit>() else search(text) }
-    val found = hits
-    val filtered = remember(found, kind, period) {
-        val week = 7L * 24 * 60 * 60 * 1000
-        val cutoff = when (period) {
-            1 -> System.currentTimeMillis() - week
-            2 -> System.currentTimeMillis() - 30 * 24 * 60 * 60 * 1000
-            else -> 0L
-        }
-        found.orEmpty().filter { hit ->
-            val typeOk = when (kind) {
-                1 -> hit.recordingId != null
-                2 -> hit.noteId != null
-                else -> true
-            }
-            typeOk && hit.timeMs >= cutoff
-        }
-    }
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = { TopBar("Search", nav.back) },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = { Text("Search words in transcripts or notes") },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
-                trailingIcon = {
-                    if (text.isNotEmpty()) {
-                        IconAction(R.drawable.ic_close, "Clear") { text = "" }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(50),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                ),
-            )
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                listOf("All", "Transcripts", "Notes").forEachIndexed { i, label ->
-                    FilterChip(
-                        selected = kind == i,
-                        onClick = { kind = i },
-                        label = { Text(label) },
-                        shape = RoundedCornerShape(50),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        ),
-                    )
-                }
-                listOf("Any time", "Last 7 days", "Last 30 days").forEachIndexed { i, label ->
-                    FilterChip(
-                        selected = period == i,
-                        onClick = { period = i },
-                        label = { Text(label) },
-                        shape = RoundedCornerShape(50),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        ),
-                    )
-                }
-            }
-            when {
-                text.trim().length < 2 -> EmptyState(
-                    title = "Search across everything",
-                    text = "Type at least two letters to search transcripts and notes, with or without accents.",
-                    icon = R.drawable.ic_search,
-                )
-                found != null && found.isEmpty() -> EmptyState(
-                    title = "Nothing found",
-                    text = "Try different keywords or check another spelling.",
-                    icon = R.drawable.ic_search,
-                )
-                found != null && filtered.isEmpty() -> EmptyState(
-                    title = "No results with these filters",
-                    text = "Try another type or time range.",
-                    icon = R.drawable.ic_search,
-                )
-                else -> LazyColumn(
-                    Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    item(key = "count") {
-                        Text(
-                            "${filtered.size} RESULTS",
-                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                        )
-                    }
-                    items(filtered) { hit ->
-                        Card(
-                            onClick = {
-                                val recording = hit.recordingId
-                                val note = hit.noteId
-                                if (recording != null) nav.recording(recording, hit.segmentIdx ?: -1) else if (note != null) nav.note(note)
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Text(
-                                        hit.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    val time = hit.startMs
-                                    if (time != null) {
-                                        StatusPill(
-                                            text = "▸ ${formatTime(time)}",
-                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        )
-                                    } else {
-                                        StatusPill(
-                                            text = "Note",
-                                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                                Text(
-                                    hit.snippet,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
             }
         }
     }

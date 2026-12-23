@@ -64,6 +64,7 @@ import com.binarynest.nestnotebook.core.Folder
 import com.binarynest.nestnotebook.core.HomeRecording
 import com.binarynest.nestnotebook.core.HomeTask
 import com.binarynest.nestnotebook.core.Notebook
+import com.binarynest.nestnotebook.core.Recording
 import com.binarynest.nestnotebook.core.RecordingStatus
 import com.binarynest.nestnotebook.core.Task
 import com.binarynest.nestnotebook.core.roughDuration
@@ -73,6 +74,7 @@ import com.binarynest.nestnotebook.record.RecorderState
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.launch
 
 /** What a notebook is being chosen for. */
 private enum class PickFor { RECORD, CHAT }
@@ -340,7 +342,14 @@ private fun FeedHeader(title: String, picker: @Composable () -> Unit = {}) {
 private val feedPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)
 
 @Composable
-private fun RecordingFeed(recordings: List<HomeRecording>?, nav: Navigator, picker: @Composable () -> Unit) {
+fun RecordingFeed(
+    recordings: List<HomeRecording>?,
+    nav: Navigator,
+    picker: @Composable () -> Unit = {},
+    /** Off inside a notebook, where it would be the same on every card. */
+    showNotebook: Boolean = true,
+    onTranscribe: ((Recording) -> Unit)? = null,
+) {
     if (recordings == null) return
     if (recordings.isEmpty()) {
         Column(Modifier.fillMaxSize()) {
@@ -357,9 +366,9 @@ private fun RecordingFeed(recordings: List<HomeRecording>?, nav: Navigator, pick
         days.forEachIndexed { i, (day, items) ->
             item(key = "day $day") { FeedHeader(dayTitle(context, day, items.first().recording.createdAt), if (i == 0) picker else ({})) }
             items(items, key = { it.recording.id }) { item ->
-                FeedCard(item) {
+                FeedCard(item, showNotebook, onTranscribe) {
                     // While it is being recorded, the controls are in the notebook.
-                    if (item.recording.status == RecordingStatus.RECORDING) nav.notebook(item.recording.notebookId)
+                    if (showNotebook && item.recording.status == RecordingStatus.RECORDING) nav.notebook(item.recording.notebookId)
                     else nav.recording(item.recording.id)
                 }
             }
@@ -376,12 +385,12 @@ private fun dayTitle(context: Context, day: LocalDate, time: Long): String = whe
 }
 
 @Composable
-private fun FeedCard(item: HomeRecording, onClick: () -> Unit) {
+private fun FeedCard(item: HomeRecording, showNotebook: Boolean, onTranscribe: ((Recording) -> Unit)?, onClick: () -> Unit) {
     val r = item.recording
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         // The same notebook always gets the same colour.
         val (background, foreground) = speakerColors(r.notebookId.toString())
-        Box(
+        if (showNotebook) Box(
             Modifier.padding(top = 12.dp).size(36.dp).clip(CircleShape).background(background).clearAndSetSemantics {},
             contentAlignment = Alignment.Center,
         ) {
@@ -400,10 +409,10 @@ private fun FeedCard(item: HomeRecording, onClick: () -> Unit) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(r.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
-                    listOf(
+                    listOfNotNull(
                         DateUtils.formatDateTime(LocalContext.current, r.createdAt, DateUtils.FORMAT_SHOW_TIME),
                         roughDuration(r.durationMs),
-                        item.notebook,
+                        item.notebook.takeIf { showNotebook },
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -414,6 +423,12 @@ private fun FeedCard(item: HomeRecording, onClick: () -> Unit) {
                     Text(item.preview, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 }
                 FeedStatus(r.status)
+                if (onTranscribe != null && (r.status == RecordingStatus.READY || r.status == RecordingStatus.FAILED)) {
+                    NestPrimaryButton(
+                        onClick = { onTranscribe(r) },
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    ) { Text(if (r.status == RecordingStatus.FAILED) "Try again" else "Transcribe", fontWeight = FontWeight.SemiBold) }
+                }
                 val counts = listOf(
                     Triple(R.drawable.ic_highlight, item.highlights, "highlight"),
                     Triple(R.drawable.ic_comment, item.comments, "comment"),

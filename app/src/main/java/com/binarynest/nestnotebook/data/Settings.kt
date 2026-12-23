@@ -125,6 +125,19 @@ class Settings(context: Context) {
         get() = prefs.getInt("trash_days", 30)
         set(value) = prefs.edit().putInt("trash_days", value).apply()
 
+    /** Newest first. */
+    val recentSearches: List<String>
+        get() = prefs.getString("recent_searches", "").orEmpty().split('\n').filter { it.isNotEmpty() }
+
+    fun addRecentSearch(text: String) {
+        val search = text.trim().replace('\n', ' ')
+        if (search.length < 2) return
+        val list = listOf(search) + recentSearches.filter { !it.equals(search, ignoreCase = true) }
+        prefs.edit().putString("recent_searches", list.take(8).joinToString("\n")).apply()
+    }
+
+    fun clearRecentSearches() = prefs.edit().remove("recent_searches").apply()
+
     var notifyTranscript: Boolean
         get() = prefs.getBoolean("notify_transcript", true)
         set(value) = prefs.edit().putBoolean("notify_transcript", value).apply()

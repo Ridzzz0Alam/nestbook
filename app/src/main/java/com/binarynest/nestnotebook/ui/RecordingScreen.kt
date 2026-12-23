@@ -1,20 +1,23 @@
 package com.binarynest.nestnotebook.ui
 
+import android.content.Context
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,12 +25,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
@@ -40,9 +40,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -58,18 +60,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.binarynest.nestnotebook.R
 import com.binarynest.nestnotebook.ai.AiStatus
 import com.binarynest.nestnotebook.ai.SourceChoice
 import com.binarynest.nestnotebook.ai.TranscribeWorker
+import com.binarynest.nestnotebook.core.Citations
 import com.binarynest.nestnotebook.core.Export
 import com.binarynest.nestnotebook.core.Keyterms
 import com.binarynest.nestnotebook.core.Recording
@@ -77,13 +83,20 @@ import com.binarynest.nestnotebook.core.RecordingStatus
 import com.binarynest.nestnotebook.core.SearchText
 import com.binarynest.nestnotebook.core.Segment
 import com.binarynest.nestnotebook.core.SegmentAnnotation
+import com.binarynest.nestnotebook.core.SourceRef
 import com.binarynest.nestnotebook.core.StudyTool
+import com.binarynest.nestnotebook.core.Task
 import com.binarynest.nestnotebook.core.WordIndex
 import com.binarynest.nestnotebook.core.formatTime
 import com.binarynest.nestnotebook.core.speakerLabel
 import com.binarynest.nestnotebook.nest
 import java.util.Locale
 import kotlinx.coroutines.launch
+
+private const val SUMMARY = 0
+private const val TRANSCRIPT = 1
+private const val CHAT = 2
+private const val HIGHLIGHTS = 3
 
 private enum class RecordingDialog { RENAME, DELETE, TRANSCRIBE }
 
@@ -110,6 +123,7 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
     var commentSegmentIdx by rememberSaveable { mutableStateOf<Int?>(null) }
     var jumped by rememberSaveable { mutableStateOf(false) }
     var autoFollow by remember { mutableStateOf(true) }
+    var tab by rememberSaveable { mutableIntStateOf(TRANSCRIPT) }
     var showTimestamps by rememberSaveable { mutableStateOf(true) }
 
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -142,14 +156,14 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
 
     // Pause auto-follow if the person scrolls away manually during playback.
     LaunchedEffect(listState.isScrollInProgress) {
-        if (listState.isScrollInProgress && player.playing && activeIndex >= 0) {
+        if (tab == TRANSCRIPT && listState.isScrollInProgress && player.playing && activeIndex >= 0) {
             val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == activeIndex }
             if (!visible) autoFollow = false
         }
     }
 
-    LaunchedEffect(activeIndex, player.playing, autoFollow) {
-        if (player.playing && autoFollow && activeIndex >= 0) {
+    LaunchedEffect(activeIndex, player.playing, autoFollow, tab) {
+        if (tab == TRANSCRIPT && player.playing && autoFollow && activeIndex >= 0) {
             val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == activeIndex }
             if (!visible) listState.animateScrollToItem(activeIndex)
         }
@@ -165,16 +179,36 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
         }
     }
 
+    // The title makes room for the transcript once that is scrolled.
+    val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+    val done = recording?.status == RecordingStatus.DONE
+    val compact = keyboardOpen() || (done && tab == TRANSCRIPT && scrolled)
+
+    fun jumpTo(segmentIdx: Int) {
+        val target = segmentList.indexOfFirst { it.idx == segmentIdx }
+        if (target < 0) return
+        tab = TRANSCRIPT
+        autoFollow = true
+        scope.launch { listState.scrollToItem(target) }
+        player.playFrom(segmentList[target].startMs)
+    }
+    val cite = { ref: SourceRef ->
+        if (ref is SourceRef.InRecording && ref.recordingId == id) jumpTo(ref.segmentIdx) else nav.cite(ref)
+    }
+    // What is being played, or was played last.
+    val atPlayer = segmentList.lastOrNull { it.startMs <= player.positionMs } ?: segmentList.firstOrNull()
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopBar(recording?.title.orEmpty(), nav.back) {
+            TopBar(if (compact) recording?.title.orEmpty() else "", nav.back) {
                 if (recording?.status == RecordingStatus.DONE) {
                     IconAction(
                         if (searching) R.drawable.ic_close else R.drawable.ic_search,
                         "Search transcript",
                         tint = MaterialTheme.colorScheme.onSurface,
                     ) {
+                        tab = TRANSCRIPT
                         searching = !searching
                         if (!searching) searchQuery = ""
                     }
@@ -213,37 +247,49 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
             }
         },
         bottomBar = {
-            if (finished) Column(Modifier.navigationBarsPadding()) { PlayerBar(player, recording!!.durationMs) }
+            // Out of the way while reading a summary or chatting, unless there is something to pause.
+            if (finished && !keyboardOpen() && (!done || tab == TRANSCRIPT || tab == HIGHLIGHTS || player.playing)) {
+                Column(Modifier.navigationBarsPadding()) {
+                    PlayerBar(
+                        player, recording!!.durationMs,
+                        onComment = if (done && atPlayer != null) ({ commentSegmentIdx = atPlayer.idx }) else null,
+                        onHighlight = if (done && atPlayer != null) {
+                            {
+                                val on = marks?.get(atPlayer.idx)?.highlighted != true
+                                writer.write { setHighlighted(id, atPlayer.idx, on) }
+                                context.toast(if (on) "Highlighted ${formatTime(atPlayer.startMs)}" else "Highlight removed")
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
         },
     ) { padding ->
         if (recording == null) return@Scaffold
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            // Compact conversation metadata row.
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    "${formatTime(recording.durationMs)} · ${relativeDate(recording.createdAt)}",
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (speakerCount > 0) {
-                    StatusPill(
-                        text = if (speakerCount == 1) "1 speaker" else "$speakerCount speakers",
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
+            AnimatedVisibility(visible = !compact) {
+                Column {
+                    BigTitle(recording.title)
+                    MetaRow(
+                        *listOfNotNull(
+                            R.drawable.ic_calendar to dateAndTime(context, recording.createdAt),
+                            R.drawable.ic_clock to formatTime(recording.durationMs),
+                            if (speakerCount > 0) R.drawable.ic_person to count(speakerCount, "speaker") else null,
+                        ).toTypedArray(),
                     )
                 }
+            }
+            if (done) {
+                val marked = marks.orEmpty().size
+                DetailTabs(listOf("Summary", "Transcript", "AI Chat", if (marked > 0) "Highlights ($marked)" else "Highlights"), tab) { tab = it }
             }
 
             val status = statuses[recording.notebookId] ?: AiStatus()
             AiStatusBar(status) { context.nest.aiJobs.clearError(recording.notebookId) }
 
-            AnimatedVisibility(visible = searching && recording.status == RecordingStatus.DONE) {
+            AnimatedVisibility(visible = searching && done && tab == TRANSCRIPT) {
                 TranscriptSearchBar(
                     query = searchQuery,
                     onQueryChange = {
@@ -268,45 +314,19 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
             }
 
             when (recording.status) {
-                RecordingStatus.DONE -> {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        StudyTool.entries.forEach { tool ->
-                            AssistChip(
-                                onClick = {
-                                    context.nest.aiJobs.study(recording.notebookId, tool, SourceChoice(setOf(id), emptySet()), recording.title)
-                                    context.toast("The note will appear in this notebook under Notes.")
-                                },
-                                enabled = status.running == null,
-                                shape = RoundedCornerShape(50),
-                                colors = AssistChipDefaults.assistChipColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                ),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                leadingIcon = {
-                                    Icon(
-                                        painterResource(R.drawable.ic_sparkles),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(15.dp),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                },
-                                label = { Text(tool.label, fontWeight = FontWeight.Medium) },
-                            )
-                        }
-                    }
-                    HorizontalDivider(thickness = 0.8.dp, color = MaterialTheme.colorScheme.outlineVariant)
-
+                RecordingStatus.DONE -> when (tab) {
+                    SUMMARY -> SummaryTab(recording, status, nav, cite)
+                    CHAT -> ChatTab(
+                        recording.notebookId, SourceChoice(setOf(id), emptySet()), status, nav,
+                        onSources = null, title = "Ask questions about this recording", onCite = cite,
+                    ) { tool -> context.study(recording, tool) }
+                    HIGHLIGHTS -> HighlightsTab(segmentList, marks.orEmpty(), names.orEmpty(), onOpen = { jumpTo(it) }, onActions = { actionSegmentIdx = it })
+                    else ->
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         LazyColumn(
                             Modifier.fillMaxSize(), state = listState,
-                            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 56.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 56.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             items(segmentList, key = { it.idx }) { s ->
                                 val current = player.positionMs >= s.startMs && player.positionMs < s.endMs && player.positionMs > 0
@@ -330,17 +350,15 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
                         }
 
                         if (player.playing && activeIndex >= 0 && !autoFollow) {
-                            NestPrimaryButton(
-                                onClick = {
+                            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)) {
+                                CircleAction(
+                                    if (activeIndex < listState.firstVisibleItemIndex) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down,
+                                    "Follow audio", 48.dp,
+                                    container = MaterialTheme.colorScheme.primary, content = MaterialTheme.colorScheme.onPrimary,
+                                ) {
                                     autoFollow = true
                                     scope.launch { listState.animateScrollToItem(activeIndex) }
-                                },
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
-                            ) {
-                                Icon(painterResource(R.drawable.ic_play), contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Follow audio", fontWeight = FontWeight.SemiBold)
+                                }
                             }
                         }
                     }
@@ -588,9 +606,13 @@ private fun SegmentRow(
         fontWeight = FontWeight.SemiBold,
     )
 
-    val annotated = remember(segment.text, activeWordRange, searchQuery, wordHighlight, searchHighlight) {
+    val marked = SpanStyle(background = nestColors.highlight)
+    val highlighted = annotation?.highlighted == true
+
+    val annotated = remember(segment.text, activeWordRange, searchQuery, wordHighlight, searchHighlight, highlighted, marked) {
         buildAnnotatedString {
             append(segment.text)
+            if (highlighted) addStyle(marked, 0, segment.text.length)
             if (searchQuery.isNotEmpty()) {
                 val folded = SearchText.fold(segment.text)
                 if (folded.length == segment.text.length) {
@@ -609,74 +631,37 @@ private fun SegmentRow(
         }
     }
 
-    val highlighted = annotation?.highlighted == true
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = when {
-            current -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.32f)
-            highlighted -> nestColors.highlight
-            else -> Color.Transparent
-        },
-        border = when {
-            current -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
-            highlighted -> BorderStroke(1.dp, nestColors.highlightBorder)
-            else -> null
-        },
-        modifier = Modifier.fillMaxWidth(),
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (current) colors.primaryContainer.copy(alpha = 0.32f) else Color.Transparent)
+            .padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
+        val sp = segment.speaker
+        if (sp != null) SpeakerBadge(sp, names, Modifier.clickableRow(onSpeaker))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (sp != null || showTimestamp) Row(
+                Modifier.heightIn(min = 28.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                val sp = segment.speaker
-                if (sp != null) {
-                    val label = speakerLabel(sp, names)
-                    val (bg, fg) = speakerColors(sp)
-                    Row(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .clickableRow(onSpeaker)
-                            .padding(end = 6.dp, top = 2.dp, bottom = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(
-                            Modifier.size(28.dp).clip(CircleShape).background(bg),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                speakerInitials(label),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = fg,
-                            )
-                        }
-                        Text(
-                            label,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (showTimestamp) {
-                    Surface(
-                        onClick = { onPlay(segment.startMs) },
-                        shape = RoundedCornerShape(50),
-                        color = if (current) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                    ) {
-                        Text(
-                            formatTime(segment.startMs),
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.Medium,
-                            color = if (current) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = if (current) 8.dp else 4.dp, vertical = 3.dp),
-                        )
-                    }
-                }
+                if (sp != null) Text(
+                    speakerLabel(sp, names),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = speakerColors(sp).second,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).clickableRow(onSpeaker),
+                )
+                if (showTimestamp) Text(
+                    formatTime(segment.startMs),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.clickableRow { onPlay(segment.startMs) },
+                )
             }
             Text(
                 annotated,
@@ -690,42 +675,162 @@ private fun SegmentRow(
                     )
                 },
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = colors.onSurface,
                 onTextLayout = { layout = it },
             )
-            annotation?.comment?.takeIf { it.isNotBlank() }?.let { comment ->
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_notes),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            comment,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-            if (!current) {
-                HorizontalDivider(
-                    Modifier.padding(top = 4.dp),
-                    thickness = 0.6.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+            annotation?.comment?.takeIf { it.isNotBlank() }?.let { CommentLine(it) }
+        }
+    }
+}
+
+@Composable
+private fun SpeakerBadge(speaker: String, names: Map<String, String>, modifier: Modifier = Modifier) {
+    val (background, foreground) = speakerColors(speaker)
+    Box(Modifier.size(28.dp).clip(CircleShape).background(background).then(modifier), contentAlignment = Alignment.Center) {
+        Text(
+            speakerInitials(speakerLabel(speaker, names)),
+            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = foreground,
+        )
+    }
+}
+
+@Composable
+private fun CommentLine(comment: String) = Row(
+    Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp, vertical = 8.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+) {
+    Icon(
+        painterResource(R.drawable.ic_comment), contentDescription = "Comment",
+        modifier = Modifier.padding(top = 1.dp).size(16.dp), tint = MaterialTheme.colorScheme.primary,
+    )
+    Text(comment, style = MaterialTheme.typography.bodySmall)
+}
+
+private fun Context.study(recording: Recording, tool: StudyTool) {
+    nest.aiJobs.study(recording.notebookId, tool, SourceChoice(setOf(recording.id), emptySet()), recording.title)
+    toast("It will appear in the Summary tab, and in the notebook under Notes.")
+}
+
+/** The AI notes that refer to this recording, and the tasks found in it. */
+@Composable
+private fun SummaryTab(recording: Recording, status: AiStatus, nav: Navigator, onCite: (SourceRef) -> Unit) {
+    val context = LocalContext.current
+    val id = recording.id
+    val writer = rememberWriter()
+    val notes by rememberQuery(id) {
+        notes(recording.notebookId).filter { n ->
+            n.aiGenerated && Citations.all(n.body).any { it is SourceRef.InRecording && it.recordingId == id }
+        }
+    }
+    val labels by rememberQuery(id) { citationLabels(notes(recording.notebookId).flatMap { Citations.all(it.body) }.toSet()) }
+    val tasks by rememberQuery(id) { tasks(recording.notebookId).filter { it.source?.recordingId == id } }
+    var editing by remember { mutableStateOf<Task?>(null) }
+    val shownNotes = notes ?: return
+    val shownTasks = tasks ?: return
+    val source = SourceChoice(setOf(id), emptySet())
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (shownNotes.isEmpty()) item(key = "intro") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("No summary yet", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Let the AI read this transcript. What it writes appears here, with links to the moments it is about.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+        items(shownNotes, key = { "note ${it.id}" }) { note ->
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(note.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
+                    TextButton(onClick = { nav.note(note.id) }) { Text("Open") }
+                }
+                SelectionContainer { MarkdownText(note.body, labels.orEmpty(), onCite) }
+            }
+        }
+        if (shownTasks.isNotEmpty()) {
+            item(key = "tasks") { Text("Tasks", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() }) }
+            items(shownTasks, key = { "task ${it.id}" }) { task -> TaskCard(task, nav, onCite = onCite) { editing = task } }
+        }
+        item(key = "create") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Create with AI", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                StudyTool.entries.forEach { tool ->
+                    CreateRow(tool.label, status.running == null) { context.study(recording, tool) }
+                }
+                CreateRow("Find tasks", status.running == null) { context.nest.aiJobs.findTasks(recording.notebookId, source) }
+            }
+        }
+    }
+    editing?.let { task ->
+        TextDialog("Edit task", task.text, onDismiss = { editing = null }) { writer.write { updateTaskText(task.id, it) } }
+    }
+}
+
+@Composable
+private fun CreateRow(label: String, enabled: Boolean, onClick: () -> Unit) = Surface(
+    onClick = onClick,
+    enabled = enabled,
+    shape = RoundedCornerShape(14.dp),
+    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    modifier = Modifier.fillMaxWidth(),
+) {
+    Row(
+        Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_sparkles), contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp),
+        )
+        Text(
+            label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f),
+        )
+    }
+}
+
+@Composable
+private fun HighlightsTab(
+    segments: List<Segment>,
+    marks: Map<Int, SegmentAnnotation>,
+    names: Map<String, String>,
+    onOpen: (Int) -> Unit,
+    onActions: (Int) -> Unit,
+) {
+    val marked = segments.filter { it.idx in marks }
+    if (marked.isEmpty()) {
+        EmptyState(
+            "No highlights yet",
+            "Use the buttons beside the player to highlight or comment on what you hear, or hold your finger on a paragraph.",
+            R.drawable.ic_highlight,
+        )
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+        items(marked, key = { it.idx }) { segment ->
+            val mark = marks.getValue(segment.idx)
+            Row(
+                Modifier.fillMaxWidth().clickableRow { onOpen(segment.idx) }.padding(start = 16.dp, top = 10.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        listOfNotNull(formatTime(segment.startMs), segment.speaker?.let { speakerLabel(it, names) }).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val background = if (mark.highlighted) nestColors.highlight else Color.Transparent
+                    Text(
+                        buildAnnotatedString { withStyle(SpanStyle(background = background)) { append(segment.text) } },
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    if (mark.comment.isNotBlank()) CommentLine(mark.comment)
+                }
+                IconAction(R.drawable.ic_more, "Options for ${formatTime(segment.startMs)}") { onActions(segment.idx) }
+            }
+            RowDivider()
         }
     }
 }
@@ -787,7 +892,7 @@ private fun SegmentActionSheet(
             )
             ListItem(
                 headlineContent = { Text(if (hasComment) "Edit comment" else "Add comment", fontWeight = FontWeight.Medium) },
-                leadingContent = { Icon(painterResource(R.drawable.ic_notes), contentDescription = null) },
+                leadingContent = { Icon(painterResource(R.drawable.ic_comment), contentDescription = null) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 modifier = Modifier.clickableRow(onComment),
             )

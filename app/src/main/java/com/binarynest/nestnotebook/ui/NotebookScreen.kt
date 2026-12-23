@@ -3,12 +3,6 @@ package com.binarynest.nestnotebook.ui
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -18,7 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,8 +31,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -47,7 +39,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -56,14 +47,10 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -84,6 +71,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -97,10 +85,12 @@ import com.binarynest.nestnotebook.ai.AiStatus
 import com.binarynest.nestnotebook.ai.SourceChoice
 import com.binarynest.nestnotebook.core.Citations
 import com.binarynest.nestnotebook.core.Export
+import com.binarynest.nestnotebook.core.Languages
 import com.binarynest.nestnotebook.core.Note
 import com.binarynest.nestnotebook.core.Notebook
 import com.binarynest.nestnotebook.core.Recording
 import com.binarynest.nestnotebook.core.RecordingStatus
+import com.binarynest.nestnotebook.core.SourceRef
 import com.binarynest.nestnotebook.core.StudyTool
 import com.binarynest.nestnotebook.core.Task
 import com.binarynest.nestnotebook.core.formatTime
@@ -128,6 +118,7 @@ fun NotebookScreen(id: Long, nav: Navigator, openChat: Boolean = false) {
     val startRecording = rememberRecordStarter()
     val notebook by rememberQuery(id) { listOfNotNull(notebook(id)) }
     val recordings by rememberQuery(id) { recordings(id) }
+    val feed by rememberQuery(id) { homeRecordings().filter { it.recording.notebookId == id } }
     val notes by rememberQuery(id) { notes(id) }
     val taskList by rememberQuery(id) { tasks(id) }
     val recorder by RecorderService.state.collectAsStateWithLifecycle()
@@ -161,7 +152,7 @@ fun NotebookScreen(id: Long, nav: Navigator, openChat: Boolean = false) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopBar(current?.name.orEmpty(), nav.back) {
+            TopBar(if (keyboardOpen()) current?.name.orEmpty() else "", nav.back) {
                 IconAction(R.drawable.ic_tune, "Notebook settings", tint = MaterialTheme.colorScheme.onSurface) {
                     dialog = NotebookDialog.EDIT
                 }
@@ -178,7 +169,9 @@ fun NotebookScreen(id: Long, nav: Navigator, openChat: Boolean = false) {
             }
         },
         bottomBar = {
-            if (tab == RECORDINGS && recorder == RecorderState.Idle) {
+            if (recorder != RecorderState.Idle) {
+                RecorderPanel(recorder, id)
+            } else if (tab == RECORDINGS) {
                 NestBottomDock(
                     left = listOf(DockAction(R.drawable.ic_folder, "Import") { importAudio.launch("audio/*") }),
                     right = listOf(DockAction(R.drawable.ic_sparkles, "AI Chat") { tab = CHAT }),
@@ -208,52 +201,21 @@ fun NotebookScreen(id: Long, nav: Navigator, openChat: Boolean = false) {
             }
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
-            RecorderPanel(recorder, id)
-            PrimaryScrollableTabRow(
-                selectedTabIndex = tab,
-                edgePadding = 4.dp,
-                containerColor = MaterialTheme.colorScheme.background,
-                contentColor = MaterialTheme.colorScheme.primary,
-                indicator = {
-                    TabRowDefaults.PrimaryIndicator(
-                        modifier = Modifier.tabIndicatorOffset(tab, matchContentSize = false),
-                        width = 56.dp,
-                        height = 3.dp,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                },
-                divider = {
-                    HorizontalDivider(thickness = 0.8.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                },
-            ) {
-                listOf("Recordings", "Notes", "AI Chat", "Tasks").forEachIndexed { i, label ->
-                    val selected = tab == i
-                    Tab(
-                        selected = selected,
-                        onClick = { tab = i },
-                        selectedContentColor = MaterialTheme.colorScheme.primary,
-                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        text = {
-                            Text(
-                                label,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            )
-                        },
-                    )
-                }
+        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
+            if (current != null && !keyboardOpen()) {
+                BigTitle(current.name)
+                MetaRow(
+                    R.drawable.ic_mic to count(current.recordingCount, "recording"),
+                    R.drawable.ic_notes to count(current.noteCount, "note"),
+                    R.drawable.ic_comment to (Languages.nameOf(current.language) ?: "Any language"),
+                )
             }
+            DetailTabs(listOf("Recordings", "Notes", "AI Chat", "Tasks"), tab) { tab = it }
             if (importing) LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
             val status = statuses[id] ?: AiStatus()
             AiStatusBar(status) { context.nest.aiJobs.clearError(id) }
             when (tab) {
-                RECORDINGS -> RecordingList(
-                    recordings = recordings,
-                    nav = nav,
-                    onRecord = { startRecording(id) },
-                    onTranscribe = { transcribeTarget = it },
-                )
+                RECORDINGS -> RecordingFeed(feed, nav, showNotebook = false, onTranscribe = { transcribeTarget = it })
                 NOTES -> NoteList(notes, nav) {
                     scope.launch {
                         val note = withContext(Dispatchers.IO) { context.nest.repository.addNote(id, "New note", "", aiGenerated = false) }
@@ -309,200 +271,96 @@ private fun exportNotebook(repository: Repository, id: Long): String = buildStri
     }
 }
 
+/** The controls of a running recording, at the bottom of the notebook. */
 @Composable
 private fun RecorderPanel(state: RecorderState, notebookId: Long) {
     val context = LocalContext.current
-    if (state == RecorderState.Idle) return
-    var expanded by rememberSaveable { mutableStateOf(true) }
     val samples = remember { mutableStateListOf<Float>() }
-
-    if (state is RecorderState.Active) {
-        LaunchedEffect(state.elapsedMs, state.level, state.paused) {
-            val next = if (state.paused || state.silenced) 0.04f else state.level.coerceIn(0.05f, 1f)
-            samples.add(next)
-            while (samples.size > 48) samples.removeAt(0)
+    val active = state as? RecorderState.Active
+    if (active != null) {
+        LaunchedEffect(active.elapsedMs, active.level, active.paused) {
+            samples.add(if (active.paused || active.silenced) 0.04f else active.level.coerceIn(0.05f, 1f))
+            while (samples.size > WAVE_BARS) samples.removeAt(0)
         }
     }
-
-    val pulse = rememberInfiniteTransition(label = "recPulse")
-    val dotAlpha by pulse.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.25f,
-        animationSpec = infiniteRepeatable(tween(750), RepeatMode.Reverse),
-        label = "dotAlpha",
-    )
-
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(
-            1.dp,
-            if ((state as? RecorderState.Active)?.silenced == true) nestColors.recording
-            else MaterialTheme.colorScheme.outlineVariant,
-        ),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).navigationBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (state !is RecorderState.Active) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
-                    Text("Saving and packaging recording…", style = MaterialTheme.typography.titleSmall)
-                }
-                return@Column
+        HorizontalDivider(thickness = 0.8.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        if (active == null) {
+            Row(
+                Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
+                Text("Saving the recording…", style = MaterialTheme.typography.titleSmall)
             }
-
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    Modifier
-                        .size(11.dp)
-                        .alpha(if (state.paused) 0.5f else dotAlpha)
-                        .clip(CircleShape)
-                        .background(if (state.paused) MaterialTheme.colorScheme.outline else nestColors.recording),
-                )
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        formatTime(state.elapsedMs),
-                        style = (if (expanded) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium)
-                            .copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.Bold,
-                    )
-                    val where = if (state.notebookId == notebookId) "" else " · in another notebook"
-                    Text(
-                        (if (state.paused) "Paused" else "Recording live") + where,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (state.paused) MaterialTheme.colorScheme.onSurfaceVariant else nestColors.recording,
-                    )
-                }
-                if (!expanded) {
-                    FilledTonalIconButton(
-                        onClick = { if (state.paused) RecorderService.resume(context) else RecorderService.pause(context) },
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Icon(
-                            painterResource(if (state.paused) R.drawable.ic_mic else R.drawable.ic_pause),
-                            contentDescription = if (state.paused) "Resume" else "Pause",
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    FilledIconButton(
-                        onClick = { RecorderService.stop(context) },
-                        modifier = Modifier.size(36.dp),
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = nestColors.recording,
-                            contentColor = nestColors.onRecording,
-                        ),
-                    ) {
-                        Icon(painterResource(R.drawable.ic_stop), contentDescription = "Stop", modifier = Modifier.size(18.dp))
-                    }
-                }
-                IconAction(
-                    if (expanded) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down,
-                    if (expanded) "Collapse recorder" else "Expand recorder",
-                ) { expanded = !expanded }
+            return@Column
+        }
+        if (active.silenced) {
+            Text(
+                "Another app is using the microphone. Only silence is being recorded.",
+                style = MaterialTheme.typography.bodySmall,
+                color = nestColors.onRecordingContainer,
+                modifier = Modifier.fillMaxWidth().background(nestColors.recordingContainer).padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            val color = when {
+                active.silenced -> nestColors.recording
+                active.paused -> MaterialTheme.colorScheme.outline
+                else -> MaterialTheme.colorScheme.primary
             }
-
-            AnimatedVisibility(visible = expanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (state.silenced) nestColors.recordingContainer.copy(alpha = 0.5f)
-                        else nestColors.successContainer.copy(alpha = 0.55f),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        WaveformView(
-                            samples = samples,
-                            silenced = state.silenced,
-                            paused = state.paused,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                                .height(42.dp),
-                        )
-                    }
-                    if (state.silenced) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = nestColors.recordingContainer,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                "Another app is using the microphone. Only silence is being recorded.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = nestColors.onRecordingContainer,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            )
-                        }
-                    }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        StatusPill(
-                            text = if (state.paused) "Paused" else "Lock-screen safe",
-                            containerColor = if (state.paused) MaterialTheme.colorScheme.surfaceContainer else nestColors.successContainer,
-                            contentColor = if (state.paused) MaterialTheme.colorScheme.onSurfaceVariant else nestColors.onSuccessContainer,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        Spacer(Modifier.weight(1f))
-                        OutlinedButton(
-                            onClick = { if (state.paused) RecorderService.resume(context) else RecorderService.pause(context) },
-                            shape = RoundedCornerShape(50),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        ) {
-                            Icon(
-                                painterResource(if (state.paused) R.drawable.ic_mic else R.drawable.ic_pause),
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (state.paused) "Resume" else "Pause", fontWeight = FontWeight.SemiBold)
-                        }
-                        Button(
-                            onClick = { RecorderService.stop(context) },
-                            shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = nestColors.recording,
-                                contentColor = nestColors.onRecording,
-                            ),
-                        ) {
-                            Icon(painterResource(R.drawable.ic_stop), contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Stop", fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
+            Waveform(samples, color, Modifier.weight(1f).height(32.dp))
+            Text(formatTime(active.elapsedMs), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
+            Waveform(samples.reversed(), color, Modifier.weight(1f).height(32.dp), fromStart = true)
+        }
+        val where = if (active.notebookId == notebookId) "" else " in another notebook"
+        Text(
+            (if (active.paused) "Paused" else "Recording") + where,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (active.paused) MaterialTheme.colorScheme.onSurfaceVariant else nestColors.recording,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        Row(Modifier.padding(top = 10.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+            if (active.paused) {
+                CircleAction(
+                    R.drawable.ic_mic, "Resume", 64.dp,
+                    container = MaterialTheme.colorScheme.primary, content = MaterialTheme.colorScheme.onPrimary,
+                ) { RecorderService.resume(context) }
+            } else {
+                CircleAction(R.drawable.ic_pause, "Pause", 64.dp) { RecorderService.pause(context) }
             }
+            CircleAction(
+                R.drawable.ic_stop, "Stop", 64.dp,
+                container = nestColors.recordingContainer, content = nestColors.recording,
+            ) { RecorderService.stop(context) }
         }
     }
 }
 
+private const val WAVE_BARS = 24
+
+/** [samples] fill the bars up to the right edge, or from the left edge with [fromStart]. The rest stay dots. */
 @Composable
-private fun WaveformView(samples: List<Float>, silenced: Boolean, paused: Boolean, modifier: Modifier = Modifier) {
-    val activeColor = when {
-        silenced -> nestColors.recording
-        paused -> MaterialTheme.colorScheme.outline
-        else -> nestColors.success
-    }
-    val trackColor = activeColor.copy(alpha = 0.25f)
-    Canvas(modifier) {
-        val barCount = 48
-        val gap = 3.dp.toPx()
-        val barWidth = ((size.width - gap * (barCount - 1)) / barCount).coerceAtLeast(2.dp.toPx())
-        val centerY = size.height / 2f
-        val offset = barCount - samples.size
-        for (i in 0 until barCount) {
-            val sampleIndex = i - offset
-            val amp = if (sampleIndex in samples.indices) samples[sampleIndex] else 0f
-            val h = if (sampleIndex in samples.indices) (size.height * amp).coerceAtLeast(4.dp.toPx()) else 4.dp.toPx()
-            val x = i * (barWidth + gap)
-            drawRoundRect(
-                color = if (sampleIndex in samples.indices) activeColor else trackColor,
-                topLeft = Offset(x, centerY - h / 2f),
-                size = Size(barWidth, h),
-                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
-            )
-        }
+private fun Waveform(samples: List<Float>, color: Color, modifier: Modifier, fromStart: Boolean = false) = Canvas(modifier) {
+    val step = size.width / WAVE_BARS
+    val bar = (step * 0.5f).coerceAtLeast(2.dp.toPx())
+    val offset = if (fromStart) 0 else WAVE_BARS - samples.size
+    for (i in 0 until WAVE_BARS) {
+        val sample = samples.getOrNull(i - offset)
+        val height = ((sample ?: 0f) * size.height).coerceAtLeast(bar)
+        drawRoundRect(
+            color = if (sample == null) color.copy(alpha = 0.3f) else color,
+            topLeft = Offset(i * step + (step - bar) / 2, (size.height - height) / 2),
+            size = Size(bar, height),
+            cornerRadius = CornerRadius(bar / 2),
+        )
     }
 }
 
@@ -548,145 +406,6 @@ fun AiStatusBar(status: AiStatus, onDismiss: () -> Unit) {
 }
 
 private val listPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp)
-
-@Composable
-private fun RecordingList(
-    recordings: List<Recording>?,
-    nav: Navigator,
-    onRecord: () -> Unit,
-    onTranscribe: (Recording) -> Unit,
-) {
-    if (recordings == null) return
-    if (recordings.isEmpty()) {
-        EmptyState(
-            title = "No recordings yet",
-            text = "Tap the blue Record button below to capture a lecture or meeting, or import an existing audio file.",
-            icon = R.drawable.ic_mic,
-            actionLabel = "Start recording",
-            onAction = onRecord,
-        )
-        return
-    }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        items(recordings, key = { it.id }) { r ->
-            RecordingCard(r, onClick = { nav.recording(r.id) }, onTranscribe = { onTranscribe(r) })
-        }
-    }
-}
-
-@Composable
-private fun RecordingCard(r: Recording, onClick: () -> Unit, onTranscribe: () -> Unit) {
-    val badgeColors = when (r.status) {
-        RecordingStatus.DONE -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
-        RecordingStatus.TRANSCRIBING -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
-        RecordingStatus.RECORDING -> nestColors.recordingContainer to nestColors.recording
-        RecordingStatus.FAILED, RecordingStatus.BROKEN -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.error
-        else -> MaterialTheme.colorScheme.surfaceContainerLow to MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Card(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(badgeColors.first),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (r.status == RecordingStatus.TRANSCRIBING) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.2.dp,
-                        color = badgeColors.second,
-                    )
-                } else {
-                    Icon(
-                        painterResource(if (r.status == RecordingStatus.DONE) R.drawable.ic_play else R.drawable.ic_mic),
-                        contentDescription = null,
-                        tint = badgeColors.second,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    r.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    "${formatTime(r.durationMs)} · ${relativeDate(r.createdAt)}",
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    when (r.status) {
-                        RecordingStatus.DONE -> StatusPill(
-                            text = "Transcribed",
-                            containerColor = nestColors.successContainer,
-                            contentColor = nestColors.onSuccessContainer,
-                            icon = R.drawable.ic_check,
-                        )
-                        RecordingStatus.TRANSCRIBING -> StatusPill(
-                            text = "Transcribing…",
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                        RecordingStatus.READY -> StatusPill(text = "Not transcribed")
-                        RecordingStatus.RECORDING -> StatusPill(
-                            text = "Recording",
-                            containerColor = nestColors.recordingContainer,
-                            contentColor = nestColors.onRecordingContainer,
-                        )
-                        RecordingStatus.FAILED -> StatusPill(
-                            text = "Transcription failed",
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                        RecordingStatus.BROKEN -> StatusPill(
-                            text = r.error ?: "Unreadable audio",
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                    }
-                }
-            }
-            if (r.status == RecordingStatus.READY || r.status == RecordingStatus.FAILED) {
-                Surface(
-                    onClick = onTranscribe,
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ) {
-                    Text(
-                        if (r.status == RecordingStatus.FAILED) "Retry" else "Transcribe",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    )
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun NoteList(notes: List<Note>?, nav: Navigator, onNewNote: () -> Unit) {
@@ -840,7 +559,7 @@ private fun TaskList(notebookId: Long, tasks: List<Task>?, nav: Navigator, canFi
 
 /** [notebook] is shown where tasks of different notebooks are mixed. */
 @Composable
-fun TaskCard(task: Task, nav: Navigator, notebook: String? = null, onEdit: () -> Unit) {
+fun TaskCard(task: Task, nav: Navigator, notebook: String? = null, onCite: (SourceRef) -> Unit = nav::cite, onEdit: () -> Unit) {
     val writer = rememberWriter()
     Card(
         shape = RoundedCornerShape(14.dp),
@@ -882,7 +601,7 @@ fun TaskCard(task: Task, nav: Navigator, notebook: String? = null, onEdit: () ->
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickableRow { nav.recording(source.recordingId, source.segmentIdx) }
+                        modifier = Modifier.clickableRow { onCite(SourceRef.InRecording(source.recordingId, source.segmentIdx)) }
                             .padding(top = 4.dp, bottom = 12.dp),
                     )
                 }
@@ -902,12 +621,15 @@ private val starterPrompts = listOf(
 )
 
 @Composable
-private fun ChatTab(
+fun ChatTab(
     notebookId: Long,
     choice: SourceChoice,
     status: AiStatus,
     nav: Navigator,
-    onSources: () -> Unit,
+    /** Null when the sources are fixed. */
+    onSources: (() -> Unit)?,
+    title: String = "Ask questions about this notebook",
+    onCite: (SourceRef) -> Unit = nav::cite,
     onStudy: (StudyTool) -> Unit,
 ) {
     val context = LocalContext.current
@@ -915,6 +637,7 @@ private fun ChatTab(
     val labels by rememberQuery(notebookId) { citationLabels(chat(notebookId).flatMap { Citations.all(it.content) }.toSet()) }
     var question by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val count = messages?.size ?: 0
     LaunchedEffect(count) { if (count > 0) listState.animateScrollToItem(count - 1) }
     LaunchedEffect(status.error) {
@@ -941,28 +664,14 @@ private fun ChatTab(
                     verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(
-                        Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_sparkles),
-                            contentDescription = null,
-                            modifier = Modifier.size(26.dp),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
                     Text(
-                        "Ask AI about this notebook",
-                        style = MaterialTheme.typography.titleLarge,
+                        title,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                     )
                     Text(
-                        "Answers are grounded in your selected recordings and notes, with tappable links to the exact moment.",
+                        "Answers come from your own recordings and notes, with links to the exact moment.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -1004,58 +713,43 @@ private fun ChatTab(
             }
             LazyColumn(
                 Modifier.fillMaxSize(), state = listState,
-                contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
                 items(messages.orEmpty(), key = { it.id }) { m ->
-                    if (m.fromUser) {
-                        Row(Modifier.fillMaxWidth().padding(start = 48.dp), horizontalArrangement = Arrangement.End) {
-                            Surface(
-                                shape = RoundedCornerShape(20.dp, 20.dp, 4.dp, 20.dp),
-                                color = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                            ) {
-                                Text(
-                                    m.content,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 11.dp),
-                                )
-                            }
-                        }
-                    } else {
-                        Surface(
-                            shape = RoundedCornerShape(4.dp, 20.dp, 20.dp, 20.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth(),
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val colors = MaterialTheme.colorScheme
+                        Box(
+                            Modifier.size(32.dp).clip(CircleShape).background(if (m.fromUser) colors.tertiaryContainer else colors.primary),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Icon(
-                                        painterResource(R.drawable.ic_sparkles),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(15.dp),
-                                    )
-                                    Text(
-                                        "AI Answer",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                                SelectionContainer { MarkdownText(m.content, labels.orEmpty(), nav::cite) }
+                            Icon(
+                                painterResource(if (m.fromUser) R.drawable.ic_person else R.drawable.ic_sparkles),
+                                contentDescription = null,
+                                tint = if (m.fromUser) colors.onTertiaryContainer else colors.onPrimary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Column(Modifier.weight(1f).padding(top = 5.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(if (m.fromUser) "You" else "Nest AI", style = MaterialTheme.typography.titleSmall)
+                            SelectionContainer {
+                                if (m.fromUser) Text(m.content, style = MaterialTheme.typography.bodyLarge)
+                                else MarkdownText(m.content, labels.orEmpty(), onCite)
                             }
                         }
                     }
                 }
             }
+            if (count > 0 && listState.canScrollForward) {
+                Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)) {
+                    CircleAction(
+                        R.drawable.ic_arrow_down, "Go to the end", 44.dp,
+                        container = MaterialTheme.colorScheme.primary, content = MaterialTheme.colorScheme.onPrimary,
+                    ) { scope.launch { listState.animateScrollToItem(count - 1, Int.MAX_VALUE / 2) } }
+                }
+            }
         }
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-                HorizontalDivider(thickness = 0.8.dp, color = MaterialTheme.colorScheme.outlineVariant)
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -1065,7 +759,7 @@ private fun ChatTab(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val total = choice.recordingIds.size + choice.noteIds.size
-                    FilterChip(
+                    if (onSources != null) FilterChip(
                         selected = total > 0,
                         onClick = onSources,
                         shape = RoundedCornerShape(50),
@@ -1086,33 +780,34 @@ private fun ChatTab(
                         value = question,
                         onValueChange = { question = it },
                         modifier = Modifier.weight(1f),
-                        placeholder = { Text("Ask AI anything…") },
+                        placeholder = { Text("Ask Nest…") },
+                        leadingIcon = {
+                            Icon(
+                                painterResource(R.drawable.ic_sparkles), contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp),
+                            )
+                        },
+                        trailingIcon = {
+                            Box(Modifier.padding(end = 6.dp)) {
+                                CircleAction(
+                                    R.drawable.ic_arrow_up, "Send", 40.dp,
+                                    enabled = question.isNotBlank() && status.running == null,
+                                    container = MaterialTheme.colorScheme.primary, content = MaterialTheme.colorScheme.onPrimary,
+                                ) {
+                                    val trimmed = question.trim()
+                                    question = ""
+                                    sendQuestion(trimmed)
+                                }
+                            }
+                        },
                         maxLines = 5,
-                        shape = RoundedCornerShape(26.dp),
+                        shape = RoundedCornerShape(28.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                             unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                         ),
                     )
-                    FilledIconButton(
-                        onClick = {
-                            val trimmed = question.trim()
-                            question = ""
-                            sendQuestion(trimmed)
-                        },
-                        enabled = question.isNotBlank() && status.running == null,
-                        modifier = Modifier.size(48.dp),
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                        ),
-                    ) {
-                        Icon(painterResource(R.drawable.ic_send), contentDescription = "Send")
-                    }
                 }
             }
         }

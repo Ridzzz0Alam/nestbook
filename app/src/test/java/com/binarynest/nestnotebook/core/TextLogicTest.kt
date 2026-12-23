@@ -123,4 +123,20 @@ class TextLogicTest {
         listOf("0 sec", "28 sec", "1 min", "24 min", "1 hr", "1 hr 30 min"),
         listOf(0L, 28_900, 60_000, 1_430_000, 3_590_000, 5_400_000).map(::roughDuration),
     )
+
+    @Test
+    fun searchMarksWholeWordsWithoutAccents() {
+        val text = "Az előadás és az Eloadasok, de nem a tanelőadás."
+        assertEquals(listOf("előadás", "Eloadasok"), SearchText.matches(text, "eloadas").map { text.substring(it) })
+        assertEquals(emptyList<IntRange>(), SearchText.matches(text, " "))
+    }
+
+    @Test
+    fun excerptStartsNearTheFirstMatch() {
+        val text = "word ".repeat(40) + "exam tomorrow"
+        val excerpt = SearchText.excerpt(text, "exam")
+        assertEquals(true, excerpt.startsWith("…word") && excerpt.endsWith("exam tomorrow") && excerpt.length < 80)
+        assertEquals("the exam", SearchText.excerpt("the exam", "exam"))
+        assertEquals("…exam", SearchText.excerpt("x".repeat(100) + " exam", "exam"))
+    }
 }
