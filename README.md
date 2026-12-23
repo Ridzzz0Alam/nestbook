@@ -60,3 +60,7 @@ When you change the database, raise `Schema.VERSION`, add a step to `upgradeFrom
 To add a provider with an OpenAI-compatible API, add one line to `ProviderPreset` in `core/Llm.kt`.
 
 Two choices differ from the original plan. The app uses Android's built-in SQLite, HTTP and media player instead of Room, Hilt, OkHttp and Media3, because fewer build plugins means less that can go wrong in a project that couldn't be built where it was written. AI notes are Markdown with checked citations instead of JSON.
+
+## Privacy
+
+See the [privacy policy](PRIVACY.md).
