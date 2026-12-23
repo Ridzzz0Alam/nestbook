@@ -1,6 +1,10 @@
 package com.binarynest.nestnotebook.core
 
 /** Turns Scribe's word list into readable paragraphs that keep word-level timing. */
+/** The paragraph in [segments] being spoken at [ms]; carries marks over to a new transcript of the same sound. */
+fun paragraphAt(segments: List<Segment>, ms: Long): Int? =
+    (segments.lastOrNull { it.startMs <= ms } ?: segments.firstOrNull())?.idx
+
 object SegmentBuilder {
     private const val PAUSE_MS = 1500L
     private const val SOFT_LIMIT = 240

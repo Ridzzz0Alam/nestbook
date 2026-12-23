@@ -2,6 +2,7 @@ package com.binarynest.nestnotebook.ai
 
 import android.util.Log
 import com.binarynest.nestnotebook.NestApp
+import com.binarynest.nestnotebook.core.ActionItems
 import com.binarynest.nestnotebook.core.ApiException
 import com.binarynest.nestnotebook.core.ContextBuilder
 import com.binarynest.nestnotebook.core.LlmMessage
@@ -52,6 +53,16 @@ class AiJobs(private val app: NestApp) {
             val body = complete(notebook, choice, request, listOf(LlmMessage(true, request)))
             repository.addNote(notebookId, "${tool.label}: $about", body, aiGenerated = true)
         }
+
+    /** Puts the tasks found in the sources on the notebook's task list. */
+    fun findTasks(notebookId: Long, choice: SourceChoice) = run(notebookId, "Looking for tasks…") { notebook ->
+        val request = ActionItems.request(notebook)
+        val answer = complete(notebook, choice, request, listOf(LlmMessage(true, request)))
+        val items = ActionItems.parse(answer)
+        check(items.isNotEmpty() || ActionItems.saysNone(answer)) { "The AI didn't answer with a list of tasks. Try again or choose another model." }
+        check(items.isNotEmpty()) { "No tasks were found in the chosen sources." }
+        check(repository.addTasks(notebookId, items) > 0) { "Nothing new: all the tasks found are already on the list." }
+    }
 
     private fun complete(notebook: Notebook, choice: SourceChoice, question: String, messages: List<LlmMessage>): String {
         val llm = app.settings.activeLlm()

@@ -89,4 +89,8 @@ data class Task(
     val text: String,
     val done: Boolean,
     val createdAt: Long,
+    /** Where the task was said, if that is known and the recording is still there. */
+    val source: TaskSource? = null,
 )
+
+data class TaskSource(val recordingId: Long, val segmentIdx: Int, val startMs: Long, val title: String)

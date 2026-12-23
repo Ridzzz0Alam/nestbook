@@ -86,4 +86,17 @@ class SchemaTest {
         run("DELETE FROM recordings WHERE id = 1")
         assertEquals(listOf(listOf<Any?>("Homework", null)), rows("SELECT text, recording_id FROM tasks"))
     }
+
+    @Test
+    fun taskLinksOnlyToARecordingThatIsThere() = database(Schema.create) {
+        fill()
+        fun links() = rows(Schema.TASKS, 1).map { it.drop(5) }
+        run("UPDATE tasks SET recording_id = 1, segment_idx = 0")
+        assertEquals(listOf(listOf<Any?>(1, 0, 0, "A")), links())
+        run("UPDATE recordings SET deleted_at = 5")
+        assertEquals(null, links().single().first())
+        run("UPDATE recordings SET deleted_at = NULL")
+        run("UPDATE tasks SET segment_idx = 77")
+        assertEquals(listOf(listOf<Any?>(null, null, null, null)), links())
+    }
 }

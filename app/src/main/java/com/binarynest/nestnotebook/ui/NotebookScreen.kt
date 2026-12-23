@@ -59,7 +59,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -219,8 +219,9 @@ fun NotebookScreen(id: Long, nav: Navigator) {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
             RecorderPanel(recorder, id)
-            PrimaryTabRow(
+            PrimaryScrollableTabRow(
                 selectedTabIndex = tab,
+                edgePadding = 4.dp,
                 containerColor = MaterialTheme.colorScheme.background,
                 contentColor = MaterialTheme.colorScheme.primary,
                 indicator = {
@@ -268,7 +269,11 @@ fun NotebookScreen(id: Long, nav: Navigator) {
                         nav.note(note)
                     }
                 }
-                TASKS -> TaskList(id, taskList)
+                TASKS -> TaskList(
+                    id, taskList, nav,
+                    canFind = !choice.isEmpty && status.running == null,
+                    onFind = { context.nest.aiJobs.findTasks(id, choice) },
+                )
                 else -> ChatTab(id, choice, status, nav, onSources = { dialog = NotebookDialog.SOURCES }) { tool ->
                     context.nest.aiJobs.study(id, tool, choice, current?.name.orEmpty())
                 }
@@ -307,8 +312,9 @@ private fun exportNotebook(repository: Repository, id: Long): String = buildStri
     for (note in repository.notes(id)) {
         append("## ").append(note.title).append("\n\n").append(Export.readableCitations(note.body, label)).append("\n\n")
     }
+    append(Export.tasks(repository.tasks(id)))
     for (r in repository.recordings(id)) {
-        append(Export.transcript(r.title, repository.segments(r.id), repository.speakerNames(r.id)))
+        append(Export.transcript(r.title, repository.segments(r.id), repository.speakerNames(r.id), repository.annotations(r.id)))
     }
 }
 
@@ -763,7 +769,7 @@ private fun NoteList(notes: List<Note>?, nav: Navigator, onNewNote: () -> Unit) 
 }
 
 @Composable
-private fun TaskList(notebookId: Long, tasks: List<Task>?) {
+private fun TaskList(notebookId: Long, tasks: List<Task>?, nav: Navigator, canFind: Boolean, onFind: () -> Unit) {
     val writer = rememberWriter()
     var newTask by rememberSaveable { mutableStateOf("") }
     var editing by remember { mutableStateOf<Task?>(null) }
@@ -805,12 +811,20 @@ private fun TaskList(notebookId: Long, tasks: List<Task>?) {
                 Icon(painterResource(R.drawable.ic_add), contentDescription = "Add task")
             }
         }
+        AssistChip(
+            onClick = onFind,
+            enabled = canFind,
+            shape = RoundedCornerShape(50),
+            leadingIcon = { Icon(painterResource(R.drawable.ic_sparkles), contentDescription = null, modifier = Modifier.size(16.dp)) },
+            label = { Text("Find tasks with AI", fontWeight = FontWeight.Medium) },
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 tasks == null -> Unit
                 tasks.isEmpty() -> EmptyState(
                     title = "No tasks yet",
-                    text = "Add decisions and action items here, then check them off as you finish.",
+                    text = "Add your own, or transcribe a recording and let the AI find the tasks in it.",
                     icon = R.drawable.ic_check,
                 )
                 else -> LazyColumn(
@@ -833,14 +847,27 @@ private fun TaskList(notebookId: Long, tasks: List<Task>?) {
                                     checked = task.done,
                                     onCheckedChange = { checked -> writer.write { setTaskDone(task.id, checked) } },
                                 )
-                                Text(
-                                    task.text,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    textDecoration = if (task.done) TextDecoration.LineThrough else null,
-                                    color = if (task.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.weight(1f).clickableRow { editing = task }.padding(vertical = 8.dp),
-                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        task.text,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        textDecoration = if (task.done) TextDecoration.LineThrough else null,
+                                        color = if (task.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.fillMaxWidth().clickableRow { editing = task }.padding(vertical = 8.dp),
+                                    )
+                                    task.source?.let { source ->
+                                        Text(
+                                            "▶ ${formatTime(source.startMs)} · ${source.title}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.clickableRow { nav.recording(source.recordingId, source.segmentIdx) }
+                                                .padding(top = 4.dp, bottom = 12.dp),
+                                        )
+                                    }
+                                }
                                 IconAction(R.drawable.ic_trash, "Delete task", tint = MaterialTheme.colorScheme.onSurfaceVariant) {
                                     writer.write { deleteTask(task.id) }
                                 }

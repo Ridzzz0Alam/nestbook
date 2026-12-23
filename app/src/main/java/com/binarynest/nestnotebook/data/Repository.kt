@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.binarynest.nestnotebook.core.ActionItem
 import com.binarynest.nestnotebook.core.ChatMessage
 import com.binarynest.nestnotebook.core.Folder
 import com.binarynest.nestnotebook.core.Note
@@ -18,9 +19,11 @@ import com.binarynest.nestnotebook.core.Segment
 import com.binarynest.nestnotebook.core.SegmentAnnotation
 import com.binarynest.nestnotebook.core.SourceRef
 import com.binarynest.nestnotebook.core.Task
+import com.binarynest.nestnotebook.core.TaskSource
 import com.binarynest.nestnotebook.core.TrashEntry
 import com.binarynest.nestnotebook.core.TrashKind
 import com.binarynest.nestnotebook.core.formatTime
+import com.binarynest.nestnotebook.core.paragraphAt
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -178,6 +181,12 @@ class Repository(context: Context) {
         db.beginTransaction()
         try {
             val key = arrayOf(recordingId.toString())
+            val oldStarts = segments(recordingId).associate { it.idx to it.startMs }
+            val oldMarks = annotations(recordingId).values
+            val oldTasks = list("SELECT id, segment_idx FROM tasks WHERE recording_id = ? AND segment_idx IS NOT NULL", recordingId) {
+                it.getLong(0) to it.getInt(1)
+            }
+            db.delete("annotations", "recording_id = ?", key)
             db.delete("segments", "recording_id = ?", key)
             db.delete("speakers", "recording_id = ?", key)
             for (s in segments) {
@@ -188,6 +197,22 @@ class Repository(context: Context) {
                         "start_ms" to s.startMs, "end_ms" to s.endMs, "text" to s.text, "words" to s.words,
                     ),
                 )
+            }
+            // Paragraphs can be split differently this time, so marks follow the time they were made at.
+            fun moved(idx: Int): Int? = oldStarts[idx]?.let { paragraphAt(segments, it) }
+            for ((idx, marks) in oldMarks.groupBy { moved(it.segmentIdx) }) {
+                if (idx == null) continue
+                db.insertOrThrow(
+                    "annotations", null,
+                    values(
+                        "recording_id" to recordingId, "segment_idx" to idx,
+                        "highlighted" to (if (marks.any { it.highlighted }) 1 else 0),
+                        "comment" to marks.map { it.comment }.filter { it.isNotBlank() }.joinToString("\n"),
+                    ),
+                )
+            }
+            for ((task, idx) in oldTasks) {
+                db.update("tasks", values("segment_idx" to moved(idx)), "id = ?", arrayOf(task.toString()))
             }
             db.update("recordings", values("status" to RecordingStatus.DONE, "error" to null), "id = ?", key)
             db.setTransactionSuccessful()
@@ -252,11 +277,39 @@ class Repository(context: Context) {
 
     // Tasks
 
-    private val taskColumns = "SELECT id, notebook_id, text, done, created_at FROM tasks"
-    private val readTask = { c: Cursor -> Task(c.getLong(0), c.getLong(1), c.getString(2), c.getInt(3) == 1, c.getLong(4)) }
+    fun tasks(notebookId: Long): List<Task> = list(Schema.TASKS, notebookId) { c ->
+        val source = if (c.isNull(5)) null else TaskSource(c.getLong(5), c.getInt(6), c.getLong(7), c.getString(8))
+        Task(c.getLong(0), c.getLong(1), c.getString(2), c.getInt(3) == 1, c.getLong(4), source)
+    }
 
-    fun tasks(notebookId: Long): List<Task> =
-        list("$taskColumns WHERE notebook_id = ? ORDER BY done ASC, created_at ASC", notebookId, read = readTask)
+    /** Adds the tasks that aren't on the list yet and returns how many that were. */
+    fun addTasks(notebookId: Long, items: List<ActionItem>): Int {
+        val known = tasks(notebookId).map { it.text.lowercase() }.toSet()
+        val new = items.filter { it.text.lowercase() !in known }
+        // The AI can cite something that doesn't exist, or that belongs to another notebook.
+        val real = citationLabels(new.mapNotNull { it.source }.toSet()).keys
+        val own = recordings(notebookId).map { it.id }.toSet()
+        val now = System.currentTimeMillis()
+        val db = db
+        db.beginTransaction()
+        try {
+            for (item in new) {
+                val source = item.source?.takeIf { it in real && it.recordingId in own }
+                db.insertOrThrow(
+                    "tasks", null,
+                    values(
+                        "notebook_id" to notebookId, "text" to item.text, "done" to 0, "created_at" to now,
+                        "recording_id" to source?.recordingId, "segment_idx" to source?.segmentIdx,
+                    ),
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        changed()
+        return new.size
+    }
 
     fun addTask(notebookId: Long, text: String): Long =
         insert("tasks", "notebook_id" to notebookId, "text" to text, "done" to 0, "created_at" to System.currentTimeMillis())

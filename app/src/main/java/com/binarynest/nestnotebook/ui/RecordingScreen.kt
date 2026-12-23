@@ -188,7 +188,16 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
                             add("Export transcript" to {
                                 export(recording.title) {
                                     val repository = context.nest.repository
-                                    Export.transcript(recording.title, repository.segments(id), repository.speakerNames(id))
+                                    Export.transcript(recording.title, repository.segments(id), repository.speakerNames(id), repository.annotations(id))
+                                }
+                            })
+                            if (!marks.isNullOrEmpty()) add("Export highlights and comments" to {
+                                export("${recording.title} highlights") {
+                                    val repository = context.nest.repository
+                                    Export.transcript(
+                                        recording.title, repository.segments(id), repository.speakerNames(id),
+                                        repository.annotations(id), onlyMarked = true,
+                                    )
                                 }
                             })
                         }

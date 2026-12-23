@@ -107,6 +107,12 @@ object Schema {
         (SELECT COUNT(*) FROM notes t WHERE t.notebook_id = n.id AND t.deleted_at IS NULL),
         n.folder_id FROM notebooks n"""
 
+    /** Open tasks first. The link is empty when its recording is in the trash or its paragraph is gone. */
+    const val TASKS = """SELECT t.id, t.notebook_id, t.text, t.done, t.created_at, r.id, s.idx, s.start_ms, r.title
+        FROM tasks t LEFT JOIN segments s ON s.recording_id = t.recording_id AND s.idx = t.segment_idx
+        LEFT JOIN recordings r ON r.id = s.recording_id AND r.deleted_at IS NULL
+        WHERE t.notebook_id = ? ORDER BY t.done ASC, t.created_at ASC, t.id ASC"""
+
     /** Things inside a trashed notebook are not listed: they come back, or go, with the notebook. */
     const val TRASH = """SELECT 'NOTEBOOK' AS kind, id, name AS title, 0 AS duration_ms, deleted_at
             FROM notebooks WHERE deleted_at IS NOT NULL

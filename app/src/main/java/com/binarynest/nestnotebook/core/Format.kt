@@ -17,13 +17,36 @@ fun speakerLabel(id: String, names: Map<String, String>): String {
 }
 
 object Export {
-    fun transcript(title: String, segments: List<Segment>, names: Map<String, String>): String = buildString {
+    /** With [onlyMarked], leaves out paragraphs that have neither a highlight nor a comment. */
+    fun transcript(
+        title: String,
+        segments: List<Segment>,
+        names: Map<String, String>,
+        marks: Map<Int, SegmentAnnotation> = emptyMap(),
+        onlyMarked: Boolean = false,
+    ): String = buildString {
         append("# ").append(title).append("\n\n")
         for (s in segments) {
+            val mark = marks[s.idx]
+            if (onlyMarked && mark == null) continue
             append("**").append(formatTime(s.startMs))
             s.speaker?.let { append(" · ").append(speakerLabel(it, names)) }
+            if (mark?.highlighted == true) append(" · ★ Highlighted")
             append("**  \n").append(s.text).append("\n\n")
+            mark?.comment?.takeIf { it.isNotBlank() }?.let {
+                append("> Comment: ").append(it.trim().replace("\n", "\n> ")).append("\n\n")
+            }
         }
+    }
+
+    fun tasks(tasks: List<Task>): String = if (tasks.isEmpty()) "" else buildString {
+        append("## Tasks\n\n")
+        for (t in tasks) {
+            append(if (t.done) "- [x] " else "- [ ] ").append(t.text)
+            t.source?.let { append(" (").append(it.title).append(", ").append(formatTime(it.startMs)).append(")") }
+            append('\n')
+        }
+        append('\n')
     }
 
     /** Replaces internal tags with times or note titles, which make sense outside the app. */

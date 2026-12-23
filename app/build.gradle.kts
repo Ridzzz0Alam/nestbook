@@ -19,6 +19,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // -PappIdSuffix=.uitest installs next to the normal app, with its own empty data.
+            applicationIdSuffix = providers.gradleProperty("appIdSuffix").orNull
+        }
         release {
             isMinifyEnabled = false
         }
