@@ -1,0 +1,906 @@
+package com.binarynest.nestnotebook.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.binarynest.nestnotebook.R
+import com.binarynest.nestnotebook.ai.AiStatus
+import com.binarynest.nestnotebook.ai.SourceChoice
+import com.binarynest.nestnotebook.ai.TranscribeWorker
+import com.binarynest.nestnotebook.core.Export
+import com.binarynest.nestnotebook.core.Keyterms
+import com.binarynest.nestnotebook.core.Recording
+import com.binarynest.nestnotebook.core.RecordingStatus
+import com.binarynest.nestnotebook.core.SearchText
+import com.binarynest.nestnotebook.core.Segment
+import com.binarynest.nestnotebook.core.SegmentAnnotation
+import com.binarynest.nestnotebook.core.StudyTool
+import com.binarynest.nestnotebook.core.WordIndex
+import com.binarynest.nestnotebook.core.formatTime
+import com.binarynest.nestnotebook.core.speakerLabel
+import com.binarynest.nestnotebook.nest
+import java.util.Locale
+import kotlinx.coroutines.launch
+
+private enum class RecordingDialog { RENAME, DELETE, TRANSCRIBE }
+
+@Composable
+fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val writer = rememberWriter()
+    val found by rememberQuery(id) { listOfNotNull(recording(id)) }
+    val segments by rememberQuery(id) { segments(id) }
+    val names by rememberQuery(id) { speakerNames(id) }
+    val marks by rememberQuery(id) { annotations(id) }
+    val statuses by context.nest.aiJobs.status.collectAsStateWithLifecycle()
+    val recording = found?.firstOrNull()
+    val finished = recording != null && recording.status != RecordingStatus.RECORDING && recording.status != RecordingStatus.BROKEN
+    val player = rememberPlayer(recording?.filePath?.takeIf { finished })
+    val listState = rememberLazyListState()
+    val export = rememberMarkdownExport()
+    val exportAudio = rememberFileExport()
+    var dialog by rememberSaveable { mutableStateOf<RecordingDialog?>(null) }
+    var speakerToName by rememberSaveable { mutableStateOf<String?>(null) }
+    var segmentToEdit by rememberSaveable { mutableStateOf<Int?>(null) }
+    var actionSegmentIdx by rememberSaveable { mutableStateOf<Int?>(null) }
+    var commentSegmentIdx by rememberSaveable { mutableStateOf<Int?>(null) }
+    var jumped by rememberSaveable { mutableStateOf(false) }
+    var autoFollow by remember { mutableStateOf(true) }
+    var showTimestamps by rememberSaveable { mutableStateOf(true) }
+
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var matchCursor by rememberSaveable { mutableIntStateOf(0) }
+
+    val segmentList = segments.orEmpty()
+    val speakerCount = remember(segmentList) { segmentList.mapNotNull { it.speaker }.distinct().size }
+    val foldedQuery = remember(searchQuery) { SearchText.fold(searchQuery).trim() }
+    val matchIndices = remember(segmentList, foldedQuery) {
+        if (foldedQuery.isEmpty()) emptyList()
+        else segmentList.mapIndexedNotNull { index, s ->
+            if (SearchText.fold(s.text).contains(foldedQuery)) index else null
+        }
+    }
+
+    LaunchedEffect(matchIndices) {
+        if (matchIndices.isEmpty()) {
+            matchCursor = 0
+        } else {
+            matchCursor = matchCursor.coerceIn(0, matchIndices.lastIndex)
+            listState.animateScrollToItem(matchIndices[matchCursor])
+        }
+    }
+
+    val activeIndex = remember(segmentList, player.positionMs) {
+        if (player.positionMs <= 0L) -1
+        else segmentList.indexOfFirst { player.positionMs >= it.startMs && player.positionMs < it.endMs }
+    }
+
+    // Pause auto-follow if the person scrolls away manually during playback.
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress && player.playing && activeIndex >= 0) {
+            val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == activeIndex }
+            if (!visible) autoFollow = false
+        }
+    }
+
+    LaunchedEffect(activeIndex, player.playing, autoFollow) {
+        if (player.playing && autoFollow && activeIndex >= 0) {
+            val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == activeIndex }
+            if (!visible) listState.animateScrollToItem(activeIndex)
+        }
+    }
+
+    // Arriving from a citation or search result: show that paragraph and play it.
+    LaunchedEffect(segments?.isNotEmpty(), finished) {
+        val target = segments?.indexOfFirst { it.idx == openAt } ?: -1
+        if (!jumped && target >= 0 && finished) {
+            jumped = true
+            listState.scrollToItem(target)
+            player.playFrom(segments!![target].startMs)
+        }
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopBar(recording?.title.orEmpty(), nav.back) {
+                if (recording?.status == RecordingStatus.DONE) {
+                    IconAction(
+                        if (searching) R.drawable.ic_close else R.drawable.ic_search,
+                        "Search transcript",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    ) {
+                        searching = !searching
+                        if (!searching) searchQuery = ""
+                    }
+                }
+                MoreMenu(
+                    buildList<Pair<String, () -> Unit>> {
+                        add("Rename" to { dialog = RecordingDialog.RENAME })
+                        if (recording?.status == RecordingStatus.DONE) {
+                            add((if (showTimestamps) "Hide timestamps" else "Show timestamps") to { showTimestamps = !showTimestamps })
+                            add("Transcribe again" to { dialog = RecordingDialog.TRANSCRIBE })
+                            add("Export transcript" to {
+                                export(recording.title) {
+                                    val repository = context.nest.repository
+                                    Export.transcript(recording.title, repository.segments(id), repository.speakerNames(id))
+                                }
+                            })
+                        }
+                        if (recording != null && finished) {
+                            add("Export audio" to {
+                                val extension = recording.filePath.substringAfterLast('.', "m4a")
+                                exportAudio("${Export.fileName(recording.title)}.$extension", recording.filePath)
+                            })
+                        }
+                        if (recording?.status != RecordingStatus.RECORDING) add("Delete" to { dialog = RecordingDialog.DELETE })
+                    },
+                )
+            }
+        },
+        bottomBar = {
+            if (finished) Column(Modifier.navigationBarsPadding()) { PlayerBar(player, recording!!.durationMs) }
+        },
+    ) { padding ->
+        if (recording == null) return@Scaffold
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            // Otter-style compact conversation metadata row.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "${formatTime(recording.durationMs)} · ${relativeDate(recording.createdAt)}",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (speakerCount > 0) {
+                    StatusPill(
+                        text = if (speakerCount == 1) "1 speaker" else "$speakerCount speakers",
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            val status = statuses[recording.notebookId] ?: AiStatus()
+            AiStatusBar(status) { context.nest.aiJobs.clearError(recording.notebookId) }
+
+            AnimatedVisibility(visible = searching && recording.status == RecordingStatus.DONE) {
+                TranscriptSearchBar(
+                    query = searchQuery,
+                    onQueryChange = {
+                        searchQuery = it
+                        matchCursor = 0
+                    },
+                    matchCount = matchIndices.size,
+                    currentMatch = if (matchIndices.isEmpty()) 0 else matchCursor + 1,
+                    onPrev = {
+                        if (matchIndices.isNotEmpty()) {
+                            matchCursor = (matchCursor - 1 + matchIndices.size) % matchIndices.size
+                            scope.launch { listState.animateScrollToItem(matchIndices[matchCursor]) }
+                        }
+                    },
+                    onNext = {
+                        if (matchIndices.isNotEmpty()) {
+                            matchCursor = (matchCursor + 1) % matchIndices.size
+                            scope.launch { listState.animateScrollToItem(matchIndices[matchCursor]) }
+                        }
+                    },
+                )
+            }
+
+            when (recording.status) {
+                RecordingStatus.DONE -> {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        StudyTool.entries.forEach { tool ->
+                            AssistChip(
+                                onClick = {
+                                    context.nest.aiJobs.study(recording.notebookId, tool, SourceChoice(setOf(id), emptySet()), recording.title)
+                                    context.toast("The note will appear in this notebook under Notes.")
+                                },
+                                enabled = status.running == null,
+                                shape = RoundedCornerShape(50),
+                                colors = AssistChipDefaults.assistChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                ),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                leadingIcon = {
+                                    Icon(
+                                        painterResource(R.drawable.ic_sparkles),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                },
+                                label = { Text(tool.label, fontWeight = FontWeight.Medium) },
+                            )
+                        }
+                    }
+                    HorizontalDivider(thickness = 0.8.dp, color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        LazyColumn(
+                            Modifier.fillMaxSize(), state = listState,
+                            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 56.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            items(segmentList, key = { it.idx }) { s ->
+                                val current = player.positionMs >= s.startMs && player.positionMs < s.endMs && player.positionMs > 0
+                                val activeWordRange = if (current) WordIndex.wordRangeAt(s.words, s.text, player.positionMs) else null
+                                SegmentRow(
+                                    segment = s,
+                                    annotation = marks?.get(s.idx),
+                                    names = names.orEmpty(),
+                                    current = current,
+                                    showTimestamp = showTimestamps,
+                                    activeWordRange = activeWordRange,
+                                    searchQuery = foldedQuery,
+                                    onPlay = { ms ->
+                                        autoFollow = true
+                                        player.playFrom(ms)
+                                    },
+                                    onSpeaker = { speakerToName = s.speaker },
+                                    onActions = { actionSegmentIdx = s.idx },
+                                )
+                            }
+                        }
+
+                        if (player.playing && activeIndex >= 0 && !autoFollow) {
+                            OtterPrimaryButton(
+                                onClick = {
+                                    autoFollow = true
+                                    scope.launch { listState.animateScrollToItem(activeIndex) }
+                                },
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                            ) {
+                                Icon(painterResource(R.drawable.ic_play), contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Follow audio", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+                RecordingStatus.TRANSCRIBING -> StatusMessageCard(
+                    title = "Transcribing in the background",
+                    text = "You can leave this screen or lock your phone. The transcript will appear here as soon as Scribe finishes.",
+                    icon = R.drawable.ic_sparkles,
+                ) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth(), color = OtterBlue)
+                }
+                RecordingStatus.READY -> StatusMessageCard(
+                    title = "Ready to transcribe",
+                    text = "This recording is saved on your phone. Transcribe it with Scribe to read, search, name speakers, and ask AI.",
+                    icon = R.drawable.ic_notes,
+                ) {
+                    OtterPrimaryButton(onClick = { dialog = RecordingDialog.TRANSCRIBE }) {
+                        Icon(painterResource(R.drawable.ic_sparkles), contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Transcribe recording", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                RecordingStatus.FAILED -> StatusMessageCard(
+                    title = "Transcription failed",
+                    text = recording.error ?: "Something went wrong while transcribing.",
+                    icon = R.drawable.ic_notes,
+                ) {
+                    OtterPrimaryButton(onClick = { dialog = RecordingDialog.TRANSCRIBE }) {
+                        Text("Try again", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                RecordingStatus.RECORDING -> StatusMessageCard(
+                    title = "Recording in progress",
+                    text = "Stop the recording first to play it back or transcribe it.",
+                    icon = R.drawable.ic_mic,
+                ) {}
+                RecordingStatus.BROKEN -> StatusMessageCard(
+                    title = "Unusable recording",
+                    text = recording.error ?: "This recording can't be played or transcribed.",
+                    icon = R.drawable.ic_mic,
+                ) {}
+            }
+        }
+    }
+
+    val close = { dialog = null }
+    if (recording != null) when (dialog) {
+        RecordingDialog.RENAME -> TextDialog("Rename recording", recording.title, onDismiss = close) { writer.write { renameRecording(id, it) } }
+        RecordingDialog.DELETE -> ConfirmDialog(
+            "Move this recording to Trash?", "The audio and its transcript can be restored from Trash later.", "Move to Trash", close,
+        ) {
+            player.release()
+            nav.back()
+            writer.write { deleteRecording(id) }
+        }
+        RecordingDialog.TRANSCRIBE -> TranscribeSheet(recording, close)
+        null -> Unit
+    }
+
+    actionSegmentIdx?.let { idx ->
+        segmentList.firstOrNull { it.idx == idx }?.let { seg ->
+            val mark = marks?.get(seg.idx)
+            SegmentActionSheet(
+                segment = seg,
+                speakerDisplay = seg.speaker?.let { speakerLabel(it, names.orEmpty()) },
+                highlighted = mark?.highlighted == true,
+                hasComment = !mark?.comment.isNullOrBlank(),
+                onDismiss = { actionSegmentIdx = null },
+                onPlay = {
+                    actionSegmentIdx = null
+                    autoFollow = true
+                    player.playFrom(seg.startMs)
+                },
+                onCopy = {
+                    actionSegmentIdx = null
+                    context.getSystemService(ClipboardManager::class.java)
+                        .setPrimaryClip(ClipData.newPlainText("Transcript", seg.text))
+                    context.toast("Copied paragraph")
+                },
+                onEdit = {
+                    actionSegmentIdx = null
+                    segmentToEdit = seg.idx
+                },
+                onToggleHighlight = {
+                    actionSegmentIdx = null
+                    writer.write { setHighlighted(id, seg.idx, mark?.highlighted != true) }
+                },
+                onComment = {
+                    actionSegmentIdx = null
+                    commentSegmentIdx = seg.idx
+                },
+                onRemoveComment = {
+                    actionSegmentIdx = null
+                    writer.write { setComment(id, seg.idx, "") }
+                },
+                onRenameSpeaker = seg.speaker?.let { sp ->
+                    {
+                        actionSegmentIdx = null
+                        speakerToName = sp
+                    }
+                },
+            )
+        }
+    }
+
+    commentSegmentIdx?.let { idx ->
+        segments?.firstOrNull { it.idx == idx }?.let { seg ->
+            TextDialog(
+                "Comment on this paragraph",
+                marks?.get(idx)?.comment.orEmpty(),
+                multiline = true,
+                onDismiss = { commentSegmentIdx = null },
+            ) {
+                writer.write { setComment(id, idx, it) }
+            }
+        }
+    }
+
+    speakerToName?.let { speaker ->
+        TextDialog("Who is this?", names.orEmpty()[speaker] ?: speakerLabel(speaker, emptyMap()), onDismiss = { speakerToName = null }) {
+            writer.write { nameSpeaker(id, speaker, it) }
+        }
+    }
+    segmentToEdit?.let { idx ->
+        segments?.firstOrNull { it.idx == idx }?.let { s ->
+            TextDialog("Correct the text", s.text, multiline = true, onDismiss = { segmentToEdit = null }) {
+                writer.write { editSegment(id, idx, it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TranscriptSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    matchCount: Int,
+    currentMatch: Int,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+) {
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("Find in transcript…") },
+                singleLine = true,
+                shape = RoundedCornerShape(50),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                ),
+                trailingIcon = {
+                    if (query.isNotBlank()) {
+                        Text(
+                            if (matchCount == 0) "0" else "$currentMatch/$matchCount",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 12.dp),
+                        )
+                    }
+                },
+            )
+            IconAction(R.drawable.ic_chevron_up, "Previous match", enabled = matchCount > 0, onClick = onPrev)
+            IconAction(R.drawable.ic_chevron_down, "Next match", enabled = matchCount > 0, onClick = onNext)
+        }
+    }
+}
+
+@Composable
+private fun StatusMessageCard(title: String, text: String, icon: Int, action: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .size(68.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(icon),
+                contentDescription = null,
+                modifier = Modifier.size(30.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        action()
+    }
+}
+
+private fun speakerInitials(displayName: String): String {
+    val parts = displayName.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    return when {
+        parts.isEmpty() -> "?"
+        parts.size == 1 -> parts[0].take(2).uppercase()
+        parts[0].equals("Speaker", ignoreCase = true) && parts[1].all { it.isDigit() } -> "S${parts[1]}"
+        else -> "${parts[0].first()}${parts[1].first()}".uppercase()
+    }
+}
+
+/** Tap a word to hear it, tap the speaker badge to name them, long-press a paragraph for actions. */
+@Composable
+private fun SegmentRow(
+    segment: Segment,
+    annotation: SegmentAnnotation?,
+    names: Map<String, String>,
+    current: Boolean,
+    showTimestamp: Boolean,
+    activeWordRange: IntRange?,
+    searchQuery: String,
+    onPlay: (Long) -> Unit,
+    onSpeaker: () -> Unit,
+    onActions: () -> Unit,
+) {
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val play by rememberUpdatedState(onPlay)
+    val actions by rememberUpdatedState(onActions)
+
+    val wordHighlight = SpanStyle(
+        background = otterMintContainer(),
+        color = otterOnMintContainer(),
+        fontWeight = FontWeight.SemiBold,
+    )
+    val searchHighlight = SpanStyle(
+        background = MaterialTheme.colorScheme.primaryContainer,
+        color = MaterialTheme.colorScheme.onPrimaryContainer,
+        fontWeight = FontWeight.SemiBold,
+    )
+
+    val annotated = remember(segment.text, activeWordRange, searchQuery, wordHighlight, searchHighlight) {
+        buildAnnotatedString {
+            append(segment.text)
+            if (searchQuery.isNotEmpty()) {
+                val folded = SearchText.fold(segment.text)
+                if (folded.length == segment.text.length) {
+                    var start = 0
+                    while (start < folded.length) {
+                        val foundAt = folded.indexOf(searchQuery, start)
+                        if (foundAt < 0) break
+                        addStyle(searchHighlight, foundAt, (foundAt + searchQuery.length).coerceAtMost(segment.text.length))
+                        start = foundAt + searchQuery.length
+                    }
+                }
+            }
+            if (activeWordRange != null && activeWordRange.first >= 0 && activeWordRange.last < segment.text.length) {
+                addStyle(wordHighlight, activeWordRange.first, activeWordRange.last + 1)
+            }
+        }
+    }
+
+    val highlighted = annotation?.highlighted == true
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = when {
+            current -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.32f)
+            highlighted -> highlightContainer()
+            else -> Color.Transparent
+        },
+        border = when {
+            current -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+            highlighted -> BorderStroke(1.dp, highlightBorder())
+            else -> null
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val sp = segment.speaker
+                if (sp != null) {
+                    val label = speakerLabel(sp, names)
+                    val (bg, fg) = speakerColors(sp)
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickableRow(onSpeaker)
+                            .padding(end = 6.dp, top = 2.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            Modifier.size(28.dp).clip(CircleShape).background(bg),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                speakerInitials(label),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = fg,
+                            )
+                        }
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (showTimestamp) {
+                    Surface(
+                        onClick = { onPlay(segment.startMs) },
+                        shape = RoundedCornerShape(50),
+                        color = if (current) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                    ) {
+                        Text(
+                            formatTime(segment.startMs),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Medium,
+                            color = if (current) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = if (current) 8.dp else 4.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+            }
+            Text(
+                annotated,
+                Modifier.fillMaxWidth().pointerInput(segment) {
+                    detectTapGestures(
+                        onLongPress = { actions() },
+                        onTap = { position ->
+                            val offset = layout?.getOffsetForPosition(position) ?: 0
+                            play(WordIndex.startMsAt(segment.words, offset) ?: segment.startMs)
+                        },
+                    )
+                },
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                onTextLayout = { layout = it },
+            )
+            annotation?.comment?.takeIf { it.isNotBlank() }?.let { comment ->
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_notes),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            comment,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            if (!current) {
+                HorizontalDivider(
+                    Modifier.padding(top = 4.dp),
+                    thickness = 0.6.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SegmentActionSheet(
+    segment: Segment,
+    speakerDisplay: String?,
+    highlighted: Boolean,
+    hasComment: Boolean,
+    onDismiss: () -> Unit,
+    onPlay: () -> Unit,
+    onCopy: () -> Unit,
+    onEdit: () -> Unit,
+    onToggleHighlight: () -> Unit,
+    onComment: () -> Unit,
+    onRemoveComment: () -> Unit,
+    onRenameSpeaker: (() -> Unit)?,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
+            Text(
+                "${formatTime(segment.startMs)}" + (speakerDisplay?.let { " · $it" } ?: ""),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+            )
+            ListItem(
+                headlineContent = { Text("Play from here", fontWeight = FontWeight.Medium) },
+                leadingContent = { Icon(painterResource(R.drawable.ic_play), contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier.clickableRow(onPlay),
+            )
+            ListItem(
+                headlineContent = { Text("Copy paragraph", fontWeight = FontWeight.Medium) },
+                leadingContent = { Icon(painterResource(R.drawable.ic_copy), contentDescription = null) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier.clickableRow(onCopy),
+            )
+            ListItem(
+                headlineContent = { Text("Correct text", fontWeight = FontWeight.Medium) },
+                leadingContent = { Icon(painterResource(R.drawable.ic_edit), contentDescription = null) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier.clickableRow(onEdit),
+            )
+            ListItem(
+                headlineContent = {
+                    Text(if (highlighted) "Remove highlight" else "Highlight paragraph", fontWeight = FontWeight.Medium)
+                },
+                leadingContent = { Icon(painterResource(R.drawable.ic_highlight), contentDescription = null) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier.clickableRow(onToggleHighlight),
+            )
+            ListItem(
+                headlineContent = { Text(if (hasComment) "Edit comment" else "Add comment", fontWeight = FontWeight.Medium) },
+                leadingContent = { Icon(painterResource(R.drawable.ic_notes), contentDescription = null) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier.clickableRow(onComment),
+            )
+            if (hasComment) {
+                ListItem(
+                    headlineContent = { Text("Remove comment", fontWeight = FontWeight.Medium) },
+                    leadingContent = { Icon(painterResource(R.drawable.ic_close), contentDescription = null) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickableRow(onRemoveComment),
+                )
+            }
+            if (onRenameSpeaker != null) {
+                ListItem(
+                    headlineContent = { Text("Name speaker ($speakerDisplay)", fontWeight = FontWeight.Medium) },
+                    leadingContent = { Icon(painterResource(R.drawable.ic_person), contentDescription = null) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickableRow(onRenameSpeaker),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun TranscribeSheet(recording: Recording, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val notebook by rememberQuery(recording.notebookId) { listOfNotNull(notebook(recording.notebookId)) }
+    var speakers by rememberSaveable { mutableStateOf(true) }
+    val cleanTerms = Keyterms.clean(notebook?.firstOrNull()?.keyterms.orEmpty())
+    val withTerms = cleanTerms.isNotEmpty()
+    // ElevenLabs' list price in December 2026: $0.20 an hour, and 20% more with custom terms.
+    val cost = recording.durationMs / 3_600_000.0 * 0.20 * (if (withTerms) 1.2 else 1.0)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text("Transcribe with Scribe", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(
+                "The audio for \"${recording.title}\" is sent securely to ElevenLabs.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatusPill(text = "Length ${formatTime(recording.durationMs)}")
+                StatusPill(
+                    text = String.format(Locale.ROOT, "Est. ~$%.2f", cost),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                if (withTerms) {
+                    StatusPill(
+                        text = "${cleanTerms.size} terms",
+                        containerColor = otterMintContainer(),
+                        contentColor = otterOnMintContainer(),
+                    )
+                }
+            }
+            if (recording.status == RecordingStatus.DONE) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.75f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        "Re-transcribing replaces the current transcript and your manual edits. Older note citations may shift.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickableRow { speakers = !speakers }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Tell speakers apart", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Labels each paragraph by speaker so you can name them.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = speakers, onCheckedChange = { speakers = it })
+                }
+            }
+            OtterPrimaryButton(
+                onClick = {
+                    onDismiss()
+                    if (context.nest.settings.scribeKey.isEmpty()) {
+                        context.toast("Add your ElevenLabs API key in Settings first.")
+                    } else {
+                        TranscribeWorker.enqueue(context, recording.id, speakers)
+                        context.toast("Transcription starts as soon as there is a connection.")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(painterResource(R.drawable.ic_sparkles), contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Start transcription", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 2.dp))
+            }
+        }
+    }
+}

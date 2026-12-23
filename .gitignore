@@ -1,0 +1,11 @@
+.gradle/
+.idea/
+.kotlin/
+build/
+local.properties
+*.iml
+*.jks
+*.keystore
+
+# Local design reference: third-party screenshots, never publish
+otter-ai-ios/

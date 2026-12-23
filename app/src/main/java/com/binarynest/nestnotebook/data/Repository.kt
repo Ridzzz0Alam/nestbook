@@ -1,0 +1,339 @@
+package com.binarynest.nestnotebook.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import com.binarynest.nestnotebook.core.ChatMessage
+import com.binarynest.nestnotebook.core.Note
+import com.binarynest.nestnotebook.core.Notebook
+import com.binarynest.nestnotebook.core.Recording
+import com.binarynest.nestnotebook.core.RecordingStatus
+import com.binarynest.nestnotebook.core.Schema
+import com.binarynest.nestnotebook.core.SearchHit
+import com.binarynest.nestnotebook.core.SearchText
+import com.binarynest.nestnotebook.core.Segment
+import com.binarynest.nestnotebook.core.SegmentAnnotation
+import com.binarynest.nestnotebook.core.SourceRef
+import com.binarynest.nestnotebook.core.Task
+import com.binarynest.nestnotebook.core.formatTime
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+
+private class Db(context: Context) : SQLiteOpenHelper(context, "nest.db", null, Schema.VERSION) {
+    override fun onConfigure(db: SQLiteDatabase) {
+        db.setForeignKeyConstraintsEnabled(true)
+        db.enableWriteAheadLogging()
+    }
+
+    override fun onCreate(db: SQLiteDatabase) = Schema.create.forEach(db::execSQL)
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // Never drop the person's data: only add new tables and columns.
+        if (oldVersion < 2) Schema.upgrade.forEach(db::execSQL)
+    }
+}
+
+/** Everything stored on the phone. Functions block, so call them off the main thread. */
+class Repository(context: Context) {
+    private val helper = Db(context)
+    private val db get() = helper.writableDatabase
+    private val changes = MutableStateFlow(0L)
+
+    val audioDir: File = File(context.filesDir, "audio").apply { mkdirs() }
+
+    /** Runs [query] now and again after every change. */
+    fun <T> observe(query: Repository.() -> T): Flow<T> =
+        changes.map { query() }.distinctUntilChanged().flowOn(Dispatchers.IO)
+
+    private fun changed() = changes.update { it + 1 }
+
+    private fun <T> list(sql: String, vararg args: Any, read: (Cursor) -> T): List<T> =
+        db.rawQuery(sql, args.map { it.toString() }.toTypedArray()).use { c ->
+            buildList { while (c.moveToNext()) add(read(c)) }
+        }
+
+    private fun values(vararg pairs: Pair<String, Any?>) = ContentValues().apply {
+        for ((k, v) in pairs) when (v) {
+            null -> putNull(k)
+            is Long -> put(k, v)
+            is Int -> put(k, v)
+            else -> put(k, v.toString())
+        }
+    }
+
+    private fun update(table: String, id: Long, vararg pairs: Pair<String, Any?>) {
+        db.update(table, values(*pairs), "id = ?", arrayOf(id.toString()))
+        changed()
+    }
+
+    private fun insert(table: String, vararg pairs: Pair<String, Any?>): Long =
+        db.insertOrThrow(table, null, values(*pairs)).also { changed() }
+
+    // Notebooks
+
+    private val readNotebook = { c: Cursor ->
+        Notebook(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getLong(5), c.getInt(6), c.getInt(7))
+    }
+
+    fun notebooks(): List<Notebook> = list(Schema.NOTEBOOKS + " ORDER BY n.created_at DESC", read = readNotebook)
+
+    fun notebook(id: Long): Notebook? = list(Schema.NOTEBOOKS + " WHERE n.id = ?", id, read = readNotebook).firstOrNull()
+
+    fun addNotebook(name: String, language: String): Long =
+        insert("notebooks", "name" to name, "language" to language, "created_at" to System.currentTimeMillis())
+
+    fun updateNotebook(id: Long, name: String, language: String, keyterms: String, instructions: String) =
+        update("notebooks", id, "name" to name, "language" to language, "keyterms" to keyterms, "instructions" to instructions)
+
+    fun deleteNotebook(id: Long) {
+        val files = list("$recordingColumns WHERE notebook_id = ?", id, read = readRecording).map { it.filePath }
+        db.delete("notebooks", "id = ?", arrayOf(id.toString()))
+        files.forEach { File(it).delete() }
+        changed()
+    }
+
+    // Recordings
+
+    private val recordingColumns = "SELECT id, notebook_id, title, file_path, duration_ms, created_at, status, error FROM recordings"
+    private val readRecording = { c: Cursor ->
+        Recording(
+            c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getLong(4), c.getLong(5),
+            RecordingStatus.valueOf(c.getString(6)), c.getString(7),
+        )
+    }
+
+    fun recordings(notebookId: Long): List<Recording> =
+        list("$recordingColumns WHERE notebook_id = ? AND deleted_at IS NULL ORDER BY created_at DESC", notebookId, read = readRecording)
+
+    fun recording(id: Long): Recording? = list("$recordingColumns WHERE id = ?", id, read = readRecording).firstOrNull()
+
+    fun trashedRecordings(): List<Recording> =
+        list("$recordingColumns WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC", read = readRecording)
+
+    fun unfinishedRecordings(): List<Recording> =
+        list("$recordingColumns WHERE status = ? AND deleted_at IS NULL", RecordingStatus.RECORDING, read = readRecording)
+
+    fun addRecording(notebookId: Long, title: String, file: File, status: RecordingStatus, durationMs: Long = 0): Long = insert(
+        "recordings",
+        "notebook_id" to notebookId, "title" to title, "file_path" to file.path, "duration_ms" to durationMs,
+        "created_at" to System.currentTimeMillis(), "status" to status,
+    )
+
+    fun renameRecording(id: Long, title: String) = update("recordings", id, "title" to title)
+
+    fun setAudio(id: Long, file: File, durationMs: Long, status: RecordingStatus) =
+        update("recordings", id, "file_path" to file.path, "duration_ms" to durationMs, "status" to status)
+
+    fun setStatus(id: Long, status: RecordingStatus, error: String? = null) =
+        update("recordings", id, "status" to status, "error" to error)
+
+    fun deleteRecording(id: Long) = update("recordings", id, "deleted_at" to System.currentTimeMillis())
+
+    fun restoreRecording(id: Long) = update("recordings", id, "deleted_at" to null)
+
+    fun deleteRecordingForever(id: Long) {
+        val path = recording(id)?.filePath
+        db.delete("recordings", "id = ?", arrayOf(id.toString()))
+        path?.let { File(it).delete() }
+        changed()
+    }
+
+    // Transcripts
+
+    fun segments(recordingId: Long): List<Segment> = list(
+        "SELECT idx, speaker, start_ms, end_ms, text, words FROM segments WHERE recording_id = ? ORDER BY idx", recordingId,
+    ) { c -> Segment(c.getInt(0), c.getString(1), c.getLong(2), c.getLong(3), c.getString(4), c.getString(5)) }
+
+    fun saveTranscript(recordingId: Long, segments: List<Segment>) {
+        val db = db
+        db.beginTransaction()
+        try {
+            val key = arrayOf(recordingId.toString())
+            db.delete("segments", "recording_id = ?", key)
+            db.delete("speakers", "recording_id = ?", key)
+            for (s in segments) {
+                db.insertOrThrow(
+                    "segments", null,
+                    values(
+                        "recording_id" to recordingId, "idx" to s.idx, "speaker" to s.speaker,
+                        "start_ms" to s.startMs, "end_ms" to s.endMs, "text" to s.text, "words" to s.words,
+                    ),
+                )
+            }
+            db.update("recordings", values("status" to RecordingStatus.DONE, "error" to null), "id = ?", key)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        changed()
+    }
+
+    fun editSegment(recordingId: Long, idx: Int, text: String) {
+        // Word timing no longer fits edited text, so the paragraph keeps only its start time.
+        db.update(
+            "segments", values("text" to text, "words" to ""),
+            "recording_id = ? AND idx = ?", arrayOf(recordingId.toString(), idx.toString()),
+        )
+        changed()
+    }
+
+    fun speakerNames(recordingId: Long): Map<String, String> =
+        list("SELECT speaker, name FROM speakers WHERE recording_id = ?", recordingId) { it.getString(0) to it.getString(1) }.toMap()
+
+    fun nameSpeaker(recordingId: Long, speaker: String, name: String) {
+        db.insertWithOnConflict(
+            "speakers", null, values("recording_id" to recordingId, "speaker" to speaker, "name" to name),
+            SQLiteDatabase.CONFLICT_REPLACE,
+        )
+        changed()
+    }
+
+    // Highlights and comments on transcript paragraphs
+
+    fun annotations(recordingId: Long): Map<Int, SegmentAnnotation> =
+        list(
+            "SELECT segment_idx, highlighted, comment FROM annotations WHERE recording_id = ?", recordingId,
+        ) { SegmentAnnotation(it.getInt(0), it.getInt(1) == 1, it.getString(2)) }.associateBy { it.segmentIdx }
+
+    fun setHighlighted(recordingId: Long, segmentIdx: Int, on: Boolean) =
+        saveAnnotation(recordingId, segmentIdx, on, annotations(recordingId)[segmentIdx]?.comment.orEmpty())
+
+    fun setComment(recordingId: Long, segmentIdx: Int, comment: String) {
+        val trimmed = comment.trim()
+        saveAnnotation(recordingId, segmentIdx, annotations(recordingId)[segmentIdx]?.highlighted == true, trimmed)
+    }
+
+    private fun saveAnnotation(recordingId: Long, segmentIdx: Int, highlighted: Boolean, comment: String) {
+        val key = "recording_id = ? AND segment_idx = ?"
+        val args = arrayOf(recordingId.toString(), segmentIdx.toString())
+        if (!highlighted && comment.isEmpty()) {
+            db.delete("annotations", key, args)
+        } else {
+            db.insertWithOnConflict(
+                "annotations", null,
+                values(
+                    "recording_id" to recordingId, "segment_idx" to segmentIdx,
+                    "highlighted" to (if (highlighted) 1 else 0), "comment" to comment,
+                ),
+                SQLiteDatabase.CONFLICT_REPLACE,
+            )
+        }
+        changed()
+    }
+
+    // Tasks
+
+    private val taskColumns = "SELECT id, notebook_id, text, done, created_at FROM tasks"
+    private val readTask = { c: Cursor -> Task(c.getLong(0), c.getLong(1), c.getString(2), c.getInt(3) == 1, c.getLong(4)) }
+
+    fun tasks(notebookId: Long): List<Task> =
+        list("$taskColumns WHERE notebook_id = ? ORDER BY done ASC, created_at ASC", notebookId, read = readTask)
+
+    fun addTask(notebookId: Long, text: String): Long =
+        insert("tasks", "notebook_id" to notebookId, "text" to text, "done" to 0, "created_at" to System.currentTimeMillis())
+
+    fun setTaskDone(id: Long, done: Boolean) = update("tasks", id, "done" to (if (done) 1 else 0))
+
+    fun updateTaskText(id: Long, text: String) = update("tasks", id, "text" to text)
+
+    fun deleteTask(id: Long) {
+        db.delete("tasks", "id = ?", arrayOf(id.toString()))
+        changed()
+    }
+
+    // Notes
+
+    private val noteColumns = "SELECT id, notebook_id, title, body, ai, updated_at FROM notes"
+    private val readNote = { c: Cursor ->
+        Note(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getInt(4) == 1, c.getLong(5))
+    }
+
+    fun notes(notebookId: Long): List<Note> =
+        list("$noteColumns WHERE notebook_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC", notebookId, read = readNote)
+
+    fun note(id: Long): Note? = list("$noteColumns WHERE id = ?", id, read = readNote).firstOrNull()
+
+    fun trashedNotes(): List<Note> =
+        list("$noteColumns WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC", read = readNote)
+
+    fun addNote(notebookId: Long, title: String, body: String, aiGenerated: Boolean): Long = insert(
+        "notes", "notebook_id" to notebookId, "title" to title, "body" to body,
+        "ai" to (if (aiGenerated) 1 else 0), "updated_at" to System.currentTimeMillis(),
+    )
+
+    fun updateNote(id: Long, title: String, body: String) =
+        update("notes", id, "title" to title, "body" to body, "updated_at" to System.currentTimeMillis())
+
+    fun deleteNote(id: Long) = update("notes", id, "deleted_at" to System.currentTimeMillis())
+
+    fun restoreNote(id: Long) = update("notes", id, "deleted_at" to null)
+
+    fun deleteNoteForever(id: Long) {
+        db.delete("notes", "id = ?", arrayOf(id.toString()))
+        changed()
+    }
+
+    fun emptyTrash() {
+        val files = list("SELECT file_path FROM recordings WHERE deleted_at IS NOT NULL") { it.getString(0) }
+        db.delete("recordings", "deleted_at IS NOT NULL", null)
+        db.delete("notes", "deleted_at IS NOT NULL", null)
+        files.forEach { File(it).delete() }
+        changed()
+    }
+
+    // Chat
+
+    fun chat(notebookId: Long): List<ChatMessage> =
+        list("SELECT id, from_user, content FROM chat WHERE notebook_id = ? ORDER BY id", notebookId) {
+            ChatMessage(it.getLong(0), it.getInt(1) == 1, it.getString(2))
+        }
+
+    fun addChat(notebookId: Long, fromUser: Boolean, content: String): Long =
+        insert("chat", "notebook_id" to notebookId, "from_user" to (if (fromUser) 1 else 0), "content" to content)
+
+    fun deleteChatMessage(id: Long) {
+        db.delete("chat", "id = ?", arrayOf(id.toString()))
+        changed()
+    }
+
+    fun clearChat(notebookId: Long) {
+        db.delete("chat", "notebook_id = ?", arrayOf(notebookId.toString()))
+        changed()
+    }
+
+    // Search and citations
+
+    fun search(input: String): List<SearchHit> {
+        val query = SearchText.ftsQuery(input) ?: return emptyList()
+        val inTranscripts = list(Schema.SEARCH_SEGMENTS, query) { c ->
+            SearchHit(c.getLong(0), c.getLong(1), c.getInt(2), null, c.getString(3), c.getString(4), c.getLong(5), c.getLong(6))
+        }
+        val inNotes = list(Schema.SEARCH_NOTES, query) { c ->
+            SearchHit(c.getLong(0), null, null, c.getLong(1), c.getString(2), c.getString(3).take(300), null, c.getLong(4))
+        }
+        return inTranscripts + inNotes
+    }
+
+    /** What to show for each citation. References that don't exist are left out. */
+    fun citationLabels(refs: Set<SourceRef>): Map<SourceRef, String> = buildMap {
+        for (ref in refs) {
+            val label = when (ref) {
+                is SourceRef.InRecording -> list(
+                    "SELECT start_ms FROM segments WHERE recording_id = ? AND idx = ?", ref.recordingId, ref.segmentIdx,
+                ) { formatTime(it.getLong(0)) }.firstOrNull()
+                is SourceRef.InNote -> list("SELECT title FROM notes WHERE id = ? AND deleted_at IS NULL", ref.noteId) {
+                    it.getString(0)
+                }.firstOrNull()
+            }
+            if (label != null) put(ref, label)
+        }
+    }
+}

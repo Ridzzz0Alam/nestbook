@@ -1,0 +1,78 @@
+package com.binarynest.nestnotebook.core
+
+data class Notebook(
+    val id: Long,
+    val name: String,
+    /** ISO 639-1 code such as "hu", or "" for automatic detection. */
+    val language: String,
+    /** One custom term per line. */
+    val keyterms: String,
+    val instructions: String,
+    val createdAt: Long,
+    val recordingCount: Int = 0,
+    val noteCount: Int = 0,
+)
+
+enum class RecordingStatus { RECORDING, READY, TRANSCRIBING, DONE, FAILED, BROKEN }
+
+data class Recording(
+    val id: Long,
+    val notebookId: Long,
+    val title: String,
+    val filePath: String,
+    val durationMs: Long,
+    val createdAt: Long,
+    val status: RecordingStatus,
+    val error: String?,
+)
+
+data class Segment(
+    val idx: Int,
+    val speaker: String?,
+    val startMs: Long,
+    val endMs: Long,
+    val text: String,
+    /** See [WordIndex]. */
+    val words: String,
+)
+
+data class Note(
+    val id: Long,
+    val notebookId: Long,
+    val title: String,
+    val body: String,
+    val aiGenerated: Boolean,
+    val updatedAt: Long,
+)
+
+data class ChatMessage(
+    val id: Long,
+    val fromUser: Boolean,
+    val content: String,
+)
+
+data class SearchHit(
+    val notebookId: Long,
+    val recordingId: Long?,
+    val segmentIdx: Int?,
+    val noteId: Long?,
+    val title: String,
+    val snippet: String,
+    val startMs: Long?,
+    /** Recording creation time for transcripts, note update time for notes. */
+    val timeMs: Long = 0,
+)
+
+data class SegmentAnnotation(
+    val segmentIdx: Int,
+    val highlighted: Boolean,
+    val comment: String,
+)
+
+data class Task(
+    val id: Long,
+    val notebookId: Long,
+    val text: String,
+    val done: Boolean,
+    val createdAt: Long,
+)

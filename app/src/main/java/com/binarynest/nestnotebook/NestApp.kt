@@ -1,0 +1,48 @@
+package com.binarynest.nestnotebook
+
+import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import com.binarynest.nestnotebook.ai.AiJobs
+import com.binarynest.nestnotebook.data.Repository
+import com.binarynest.nestnotebook.data.Settings
+import com.binarynest.nestnotebook.record.AudioFiles
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+class NestApp : Application() {
+    /** For work that must outlive a screen. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val repository by lazy { Repository(this) }
+    val settings by lazy { Settings(this) }
+    val aiJobs by lazy { AiJobs(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        getSystemService(NotificationManager::class.java).createNotificationChannels(
+            listOf(
+                NotificationChannel(CHANNEL_RECORDING, "Recording", NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(CHANNEL_TRANSCRIPTION, "Transcription", NotificationManager.IMPORTANCE_LOW),
+            ),
+        )
+        // Nothing can be recording yet in a new process, so these were cut off by a crash or a flat battery.
+        recovery = scope.launch(Dispatchers.IO) {
+            repository.unfinishedRecordings().forEach { AudioFiles.finish(repository, it) }
+        }
+    }
+
+    /** The recorder waits for this, so that recovery can't mistake a new recording for an old one. */
+    lateinit var recovery: Job
+        private set
+
+    companion object {
+        const val CHANNEL_RECORDING = "recording"
+        const val CHANNEL_TRANSCRIPTION = "transcription"
+    }
+}
+
+val Context.nest: NestApp get() = applicationContext as NestApp

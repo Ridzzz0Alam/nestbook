@@ -1,0 +1,116 @@
+# Testing Nest Notebook
+
+This project was written on a computer without the Android SDK. **It has never been built into an app or run on a phone.** Expect to fix a few things on the first build.
+
+## What was checked
+
+| Check | Result |
+|---|---|
+| 25 unit tests for the `core` folder: requests to all provider types, errors, lost connections, transcript splitting, citations, search terms, audio parsing | Pass |
+| A generated 90-minute AAC file, whole and cut off partway | Read correctly |
+| Database creation, search in Hungarian, German, Bangla and Arabic, and clean-up on delete, on desktop SQLite | Pass |
+| Type check of all Android code against hand-written stand-ins for the Android libraries | Pass |
+
+The type check finds typos and wrong types. It can't find mistakes about how Android behaves, or places where the stand-ins differ from the real libraries.
+
+## What was not checked
+
+- The Gradle build and the library versions
+- Every screen: layout, scrolling, keyboard, dark mode
+- Recording, playback, notifications and permissions
+- Any real provider. The requests follow the public documentation, but no real key was used
+
+---
+
+## Tests to run
+
+Go in order. Tests marked **costs money** use your API credit.
+
+### A. Build
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| A1 | Open in Android Studio and let Gradle sync | Sync finishes without errors | |
+| A2 | Run `./gradlew test` (Windows: `gradlew test`) | 25 tests pass | |
+| A3 | Press Run | The app opens on "No notebooks yet" | |
+
+### B. Notebooks and recording (no keys needed)
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| B1 | Create a notebook, language Hungarian | It appears in the list | |
+| B2 | Press Record | Consent message once, then microphone and notification permission, then the timer runs | |
+| B3 | Speak, then stay silent | The level bar follows your voice | |
+| B4 | Pause for 10 seconds, resume, then Stop | The timer stands still while paused. The recording appears with the right length | |
+| B5 | Open the recording. Play, drag the slider, change speed | Sound is clear and the position is right | |
+| B6 | Record, lock the screen for 5 minutes, unlock, Stop | The full 5 minutes are there | |
+| B7 | Pause and stop from the notification | Both work | |
+| B8 | Refuse the microphone permission (reset it in Android settings first) | A message explains it, and the app doesn't crash | |
+| B9 | Import a sound file from the notebook menu | It appears and plays | |
+
+### C. The hard recording cases
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| C1 | **Record 90 minutes with the screen locked, off the charger** | One file, about 45 MB, full length. Note the battery use | |
+| C2 | While recording, take a phone call | A red warning during the call, and recording continues afterwards | |
+| C3 | While recording, record in another app | The red warning appears while that app has the microphone | |
+| C4 | While recording, use Force stop in Android's app settings, then open the app | The recording is recovered up to about that moment | |
+| C5 | While recording, swipe the app away from recent apps | Recording continues; the notification stays | |
+| C6 | While recording, rotate the phone and open other notebooks | Recording continues. Other notebooks say "in another notebook" | |
+
+If C1 or C6 stops early, set the app's battery use to **Unrestricted** in Android's app settings and try again. Samsung, Xiaomi, Oppo and Huawei phones are known for closing background apps.
+
+### D. Transcription (**costs money**: about $0.20 per hour of audio)
+
+Start with a one-minute recording.
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| D1 | Transcribe without a key | A message asks for the key | |
+| D2 | Enter a wrong key and transcribe | "The API key was refused". You can try again | |
+| D3 | Enter your real key and transcribe | A transcript with times appears | |
+| D4 | Tap a word in the middle of a paragraph | Playback starts at that word, within about half a second | |
+| D5 | Two people talk. Transcribe, then tap a speaker label and name them | The name changes everywhere in that recording | |
+| D6 | Hold a paragraph and correct it | The correction stays after restarting the app | |
+| D7 | Turn on flight mode, press Transcribe, turn it off after a minute | It starts by itself | |
+| D8 | Transcribe the 90-minute recording and leave the app | It finishes, and scrolling the transcript is smooth | |
+| D9 | Add technical terms in the notebook settings and transcribe again | The terms are spelled better. The estimate is 20% higher | |
+| D10 | Try each language you need: Hungarian, English, German, Spanish, Bangla, Arabic | Note the quality of each. Arabic should read from right to left | |
+
+### E. AI notes and chat (**costs money**: depends on the model)
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| E1 | Settings: choose a provider, enter the key, Choose model, Test | "It works" | |
+| E2 | Repeat E1 for each provider you have | Same. Note any that fail, with the message | |
+| E3 | Open a transcript, Create note with AI, Summary | A note appears under Notes, in the notebook's language | |
+| E4 | Tap a time in the note | The recording opens at that place and plays | |
+| E5 | Check five citations against the audio | Each supports what the note says | |
+| E6 | Ask something the lecture answers | A correct answer with times | |
+| E7 | Ask something it doesn't cover | The AI says that it isn't in the sources | |
+| E8 | Turn off all sources but one, and ask about another | It doesn't know | |
+| E9 | Ask a question and leave the screen at once | The answer is there when you return | |
+| E10 | Ask in flight mode | An error, and your question is back in the text field | |
+
+### F. The rest
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| F1 | Search `valoszinuseg` when the transcript says "valószínűség" | Found, and it opens at that place | |
+| F2 | Write a note, press Back without saving | The text is saved | |
+| F3 | Export a transcript and a whole notebook | The .md files open and have readable times | |
+| F4 | Delete a recording, a note and a notebook | They are gone after a restart too | |
+| F5 | Use dark mode, and the largest font size | Everything is readable and nothing is cut off | |
+| F6 | Restart the phone | Notebooks and keys are still there | |
+
+## If something fails
+
+Send me:
+
+1. The test number and what happened instead.
+2. For a build error: the text from the **Build** window, from the first line with `error:` or `e:`.
+3. For a crash: in **Logcat**, filter by `package:com.binarynest.nestnotebook level:error` and copy from `FATAL EXCEPTION`.
+4. Phone model and Android version.
+
+Check that no API key is in what you copy.

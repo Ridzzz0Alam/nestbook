@@ -1,0 +1,105 @@
+package com.binarynest.nestnotebook.data
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import com.binarynest.nestnotebook.core.LlmProvider
+import com.binarynest.nestnotebook.core.ProviderPreset
+import java.security.GeneralSecurityException
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** Encrypts API keys with a key that never leaves the phone's Android Keystore. */
+private object Vault {
+    private const val STORE = "AndroidKeyStore"
+    private const val ALIAS = "nest_api_keys"
+    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+    private const val IV_LENGTH = 12
+
+    @Synchronized
+    private fun key(): SecretKey {
+        val store = KeyStore.getInstance(STORE).apply { load(null) }
+        (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, STORE)
+        generator.init(
+            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setKeySize(256)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .build(),
+        )
+        return generator.generateKey()
+    }
+
+    fun encrypt(plain: String): String {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        return Base64.encodeToString(cipher.iv + cipher.doFinal(plain.toByteArray()), Base64.NO_WRAP)
+    }
+
+    /** Empty when the stored value can't be read any more; the person then enters the key again. */
+    fun decrypt(stored: String): String = try {
+        val bytes = Base64.decode(stored, Base64.NO_WRAP)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, IV_LENGTH))
+        String(cipher.doFinal(bytes, IV_LENGTH, bytes.size - IV_LENGTH))
+    } catch (_: GeneralSecurityException) {
+        ""
+    } catch (_: IllegalArgumentException) {
+        ""
+    }
+}
+
+class Settings(context: Context) {
+    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    private fun secret(name: String): String = prefs.getString("key_$name", null)?.let(Vault::decrypt).orEmpty()
+
+    private fun setSecret(name: String, value: String) {
+        val editor = prefs.edit()
+        if (value.isBlank()) editor.remove("key_$name") else editor.putString("key_$name", Vault.encrypt(value.trim()))
+        editor.apply()
+    }
+
+    var scribeKey: String
+        get() = secret("scribe")
+        set(value) = setSecret("scribe", value)
+
+    var provider: ProviderPreset
+        get() = ProviderPreset.entries.firstOrNull { it.name == prefs.getString("provider", null) } ?: ProviderPreset.OPENROUTER
+        set(value) = prefs.edit().putString("provider", value.name).apply()
+
+    fun llmKey(p: ProviderPreset): String = secret(p.name)
+    fun setLlmKey(p: ProviderPreset, value: String) = setSecret(p.name, value)
+
+    fun model(p: ProviderPreset): String = prefs.getString("model_${p.name}", "").orEmpty()
+    fun setModel(p: ProviderPreset, value: String) = prefs.edit().putString("model_${p.name}", value.trim()).apply()
+
+    var customBaseUrl: String
+        get() = prefs.getString("custom_url", "").orEmpty()
+        set(value) = prefs.edit().putString("custom_url", value.trim()).apply()
+
+    /** How much source text to send per request. Roughly 2 to 4 characters make one token. */
+    var maxSourceChars: Int
+        get() = prefs.getInt("max_source_chars", 240_000)
+        set(value) = prefs.edit().putInt("max_source_chars", value).apply()
+
+    var consentSeen: Boolean
+        get() = prefs.getBoolean("consent_seen", false)
+        set(value) = prefs.edit().putBoolean("consent_seen", value).apply()
+
+    fun baseUrl(p: ProviderPreset): String = if (p == ProviderPreset.CUSTOM) customBaseUrl else p.baseUrl
+
+    /** @throws IllegalStateException with a message for the person when something is missing. */
+    fun activeLlm(): LlmProvider {
+        val p = provider
+        check(llmKey(p).isNotEmpty()) { "Add your ${p.label} API key in Settings first." }
+        check(model(p).isNotEmpty()) { "Choose a model for ${p.label} in Settings first." }
+        check(baseUrl(p).startsWith("https://")) { "The provider address in Settings must start with https://" }
+        return p.create(baseUrl(p), llmKey(p), model(p))
+    }
+}
