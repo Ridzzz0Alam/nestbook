@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
@@ -31,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 
 // The parts that the pages of a notebook, a recording and a note have in common.
@@ -40,7 +42,7 @@ fun BigTitle(title: String, modifier: Modifier = Modifier) = Text(
     title,
     style = MaterialTheme.typography.headlineSmall,
     fontWeight = FontWeight.SemiBold,
-    maxLines = 2,
+    maxLines = 3,
     overflow = TextOverflow.Ellipsis,
     modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics { heading() },
 )
@@ -116,3 +118,11 @@ fun CircleAction(
         disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
     ),
 ) { Icon(painterResource(icon), contentDescription = label, modifier = Modifier.size(size * 0.45f)) }
+
+/** Also true on a phone held sideways. */
+@Composable
+fun littleHeight(): Boolean = keyboardOpen() || LocalConfiguration.current.screenHeightDp < 480
+
+/** For text inside a shape of a fixed size, which would not fit when the person enlarges text. */
+@Composable
+fun fixedSize(size: Dp): TextUnit = with(LocalDensity.current) { size.toSp() }

@@ -134,7 +134,7 @@ fun SetupPromptCard(onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(vertical = 6.dp),
     ) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -158,7 +158,7 @@ fun SetupPromptCard(onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f).padding(start = 10.dp),
                 )
-                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = onDismiss) {
                     Icon(painterResource(R.drawable.ic_close), contentDescription = "Dismiss", modifier = Modifier.size(18.dp))
                 }
             }
@@ -235,26 +235,19 @@ fun NotebookCard(
                             containerColor = nestColors.recordingContainer,
                             contentColor = nestColors.onRecordingContainer,
                         )
-                    } else {
-                        Languages.nameOf(notebook.language)?.let { lang ->
-                            StatusPill(
-                                text = lang,
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
                     }
                 }
-                val details = listOf(
+                val details = listOfNotNull(
                     count(notebook.recordingCount, "recording"),
                     count(notebook.noteCount, "note"),
                     relativeDate(notebook.createdAt),
+                    Languages.nameOf(notebook.language),
                 )
                 Text(
                     details.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -282,6 +275,7 @@ fun NewNotebookSheet(onDismiss: () -> Unit, onCreate: (String, String) -> Unit) 
             Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),

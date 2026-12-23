@@ -1,5 +1,7 @@
 package com.binarynest.nestnotebook.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -74,6 +76,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -152,7 +156,7 @@ fun NotebookScreen(id: Long, nav: Navigator, openChat: Boolean = false) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopBar(if (keyboardOpen()) current?.name.orEmpty() else "", nav.back) {
+            TopBar(if (littleHeight()) current?.name.orEmpty() else "", nav.back) {
                 IconAction(R.drawable.ic_tune, "Notebook settings", tint = MaterialTheme.colorScheme.onSurface) {
                     dialog = NotebookDialog.EDIT
                 }
@@ -202,7 +206,7 @@ fun NotebookScreen(id: Long, nav: Navigator, openChat: Boolean = false) {
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
-            if (current != null && !keyboardOpen()) {
+            if (current != null && !littleHeight()) {
                 BigTitle(current.name)
                 MetaRow(
                     R.drawable.ic_mic to count(current.recordingCount, "recording"),
@@ -369,7 +373,7 @@ fun AiStatusBar(status: AiStatus, onDismiss: () -> Unit) {
     if (status.running != null) {
         Surface(
             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
         ) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -391,7 +395,10 @@ fun AiStatusBar(status: AiStatus, onDismiss: () -> Unit) {
         }
     }
     if (status.error != null) {
-        Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            color = MaterialTheme.colorScheme.errorContainer,
+            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
+        ) {
             Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     status.error,
@@ -509,7 +516,7 @@ private fun TaskList(notebookId: Long, tasks: List<Task>?, nav: Navigator, canFi
                     newTask = ""
                 },
                 enabled = newTask.isNotBlank(),
-                modifier = Modifier.size(46.dp),
+                modifier = Modifier.size(48.dp),
                 shape = CircleShape,
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -574,6 +581,7 @@ fun TaskCard(task: Task, nav: Navigator, notebook: String? = null, onCite: (Sour
             Checkbox(
                 checked = task.done,
                 onCheckedChange = { checked -> writer.write { setTaskDone(task.id, checked) } },
+                modifier = Modifier.semantics { contentDescription = "Done: ${task.text}" },
             )
             Column(Modifier.weight(1f)) {
                 Text(
@@ -602,7 +610,8 @@ fun TaskCard(task: Task, nav: Navigator, notebook: String? = null, onCite: (Sour
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.clickableRow { onCite(SourceRef.InRecording(source.recordingId, source.segmentIdx)) }
-                            .padding(top = 4.dp, bottom = 12.dp),
+                            .padding(top = 4.dp, bottom = 12.dp)
+                            .semantics { contentDescription = "Play from ${formatTime(source.startMs)} in ${source.title}" },
                     )
                 }
             }

@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -184,14 +185,17 @@ fun HomeScreen(nav: Navigator) {
             if (recorder != RecorderState.Idle) {
                 ActiveRecordingBanner(recorder) { notebookId -> nav.notebook(notebookId) }
             }
-            if (!hasAnyKey && !setupDismissed) {
-                SetupPromptCard(
-                    onOpenSettings = { nav.settings() },
-                    onDismiss = {
-                        setupDismissed = true
-                        settings.setupDismissed = true
-                    },
-                )
+            // Part of the lists, so that it scrolls away with them.
+            val setup: (@Composable () -> Unit)? = if (hasAnyKey || setupDismissed) null else {
+                {
+                    SetupPromptCard(
+                        onOpenSettings = { nav.settings() },
+                        onDismiss = {
+                            setupDismissed = true
+                            settings.setupDismissed = true
+                        },
+                    )
+                }
             }
             val picker = @Composable { FolderPicker(folders.orEmpty(), folder) { chosenFolder = it } }
             when {
@@ -204,11 +208,11 @@ fun HomeScreen(nav: Navigator) {
                     onAction = { adding = true },
                 )
                 showNotebooks -> NotebookList(
-                    list, folders.orEmpty(), folder, active?.notebookId, nav,
+                    list, folders.orEmpty(), folder, active?.notebookId, nav, setup,
                     onFolder = { chosenFolder = it }, onNewFolder = { addingFolder = true },
                 )
-                tab == 0 -> RecordingFeed(recordings?.filter { folder == null || it.folderId == folder.id }, nav, picker)
-                else -> TaskFeed(tasks?.filter { folder == null || it.folderId == folder.id }, nav, picker)
+                tab == 0 -> RecordingFeed(recordings?.filter { folder == null || it.folderId == folder.id }, nav, picker, setup)
+                else -> TaskFeed(tasks?.filter { folder == null || it.folderId == folder.id }, nav, picker, setup)
             }
         }
     }
@@ -346,6 +350,7 @@ fun RecordingFeed(
     recordings: List<HomeRecording>?,
     nav: Navigator,
     picker: @Composable () -> Unit = {},
+    top: (@Composable () -> Unit)? = null,
     /** Off inside a notebook, where it would be the same on every card. */
     showNotebook: Boolean = true,
     onTranscribe: ((Recording) -> Unit)? = null,
@@ -353,7 +358,10 @@ fun RecordingFeed(
     if (recordings == null) return
     if (recordings.isEmpty()) {
         Column(Modifier.fillMaxSize()) {
-            Box(Modifier.padding(horizontal = 16.dp)) { FeedHeader("Today", picker) }
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                top?.invoke()
+                FeedHeader("Today", picker)
+            }
             EmptyState("No recordings here yet", "Start capturing by recording or importing audio. It will appear here.", R.drawable.ic_mic)
         }
         return
@@ -363,6 +371,7 @@ fun RecordingFeed(
         recordings.groupBy { Instant.ofEpochMilli(it.recording.createdAt).atZone(ZoneId.systemDefault()).toLocalDate() }.toList()
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = feedPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (top != null) item(key = "top") { top() }
         days.forEachIndexed { i, (day, items) ->
             item(key = "day $day") { FeedHeader(dayTitle(context, day, items.first().recording.createdAt), if (i == 0) picker else ({})) }
             items(items, key = { it.recording.id }) { item ->
@@ -396,7 +405,7 @@ private fun FeedCard(item: HomeRecording, showNotebook: Boolean, onTranscribe: (
         ) {
             Text(
                 item.notebook.trim().take(1).uppercase(),
-                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = foreground,
+                fontSize = fixedSize(14.dp), fontWeight = FontWeight.Bold, color = foreground,
             )
         }
         Card(
@@ -478,12 +487,13 @@ private fun CountPill(icon: Int, n: Int, description: String) {
 }
 
 @Composable
-private fun TaskFeed(tasks: List<HomeTask>?, nav: Navigator, picker: @Composable () -> Unit) {
+private fun TaskFeed(tasks: List<HomeTask>?, nav: Navigator, picker: @Composable () -> Unit, top: (@Composable () -> Unit)?) {
     val writer = rememberWriter()
     var editing by remember { mutableStateOf<Task?>(null) }
     if (tasks == null) return
     val open = tasks.count { !it.task.done }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = feedPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (top != null) item(key = "top") { top() }
         item(key = "header") { FeedHeader(if (open == 0) "Nothing left to do" else count(open, "open task"), picker) }
         if (tasks.isEmpty()) {
             item(key = "empty") {
@@ -510,6 +520,7 @@ private fun NotebookList(
     folder: Folder?,
     recordingInto: Long?,
     nav: Navigator,
+    top: (@Composable () -> Unit)?,
     onFolder: (Long?) -> Unit,
     onNewFolder: () -> Unit,
 ) {
@@ -522,6 +533,7 @@ private fun NotebookList(
 
     FolderChips(folders, folder?.id, onSelect = onFolder, onNew = onNewFolder)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = feedPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (top != null) item(key = "top") { top() }
         item(key = "header") {
             FeedHeader(if (folder == null) count(shown.size, "notebook") else "${folder.name} · ${count(shown.size, "notebook")}") {
                 if (folder != null) {

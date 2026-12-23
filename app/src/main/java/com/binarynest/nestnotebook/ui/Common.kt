@@ -25,9 +25,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -60,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.LinkAnnotation
@@ -259,6 +262,7 @@ fun NestBottomDock(
 @Composable
 private fun DockActionButton(action: DockAction, modifier: Modifier = Modifier) {
     val tint = if (action.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    val scale = LocalDensity.current.fontScale
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
@@ -276,6 +280,8 @@ private fun DockActionButton(action: DockAction, modifier: Modifier = Modifier) 
         Text(
             action.label,
             style = MaterialTheme.typography.labelSmall,
+            // Five labels share the width, so they only grow a little with the text size.
+            fontSize = MaterialTheme.typography.labelSmall.fontSize * (minOf(scale, 1.1f) / scale),
             fontWeight = if (action.active) FontWeight.SemiBold else FontWeight.Medium,
             color = tint,
             maxLines = 1,
@@ -343,7 +349,7 @@ fun EmptyState(
     onAction: (() -> Unit)? = null,
 ) {
     Column(
-        Modifier.fillMaxSize().padding(32.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

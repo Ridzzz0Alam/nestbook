@@ -44,9 +44,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.binarynest.nestnotebook.R
 import com.binarynest.nestnotebook.core.formatTime
 import com.binarynest.nestnotebook.nest
@@ -201,6 +202,82 @@ fun PlayerBar(
     var choosingSpeed by remember { mutableStateOf(false) }
     val shownMs = dragging?.toLong() ?: player.positionMs
 
+    val slider = @Composable { modifier: Modifier ->
+        Slider(
+            value = dragging ?: player.positionMs.toFloat(),
+            onValueChange = { dragging = it },
+            onValueChangeFinished = {
+                dragging?.let { player.seek(it.toLong()) }
+                dragging = null
+            },
+            valueRange = 0f..durationMs.coerceAtLeast(1).toFloat(),
+            thumb = { Box(Modifier.size(16.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)) },
+            track = { state ->
+                SliderDefaults.Track(
+                    state,
+                    Modifier.height(4.dp),
+                    colors = SliderDefaults.colors(
+                        activeTrackColor = MaterialTheme.colorScheme.primary,
+                        inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    ),
+                    drawStopIndicator = null,
+                    thumbTrackGapSize = 0.dp,
+                )
+            },
+            modifier = modifier.height(32.dp).semantics {
+                contentDescription = "Position"
+                stateDescription = "${formatTime(shownMs)} of ${formatTime(durationMs)}"
+            },
+        )
+    }
+    val time = @Composable { modifier: Modifier ->
+        Text(
+            "${formatTime(shownMs)} / ${formatTime(durationMs)}",
+            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.SemiBold,
+            modifier = modifier,
+        )
+    }
+    val speed = @Composable {
+        Box {
+            Text(
+                speedLabel(player.speed),
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(role = Role.DropdownList) { choosingSpeed = true }
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .semantics { contentDescription = "Playback speed ${speedLabel(player.speed)}" },
+            )
+            DropdownMenu(expanded = choosingSpeed, onDismissRequest = { choosingSpeed = false }) {
+                Player.SPEEDS.forEach { speed ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(speedLabel(speed), fontWeight = if (speed == player.speed) FontWeight.Bold else FontWeight.Normal)
+                        },
+                        onClick = {
+                            choosingSpeed = false
+                            player.changeSpeed(speed)
+                            settings.playbackSpeed = speed
+                        },
+                    )
+                }
+            }
+        }
+    }
+    val back = @Composable { SkipButton(skip, forward = false) { player.seek(player.positionMs - skip * 1000L) } }
+    val forward = @Composable { SkipButton(skip, forward = true) { player.seek(player.positionMs + skip * 1000L) } }
+    val play = @Composable { size: Dp ->
+        CircleAction(
+            if (player.playing) R.drawable.ic_pause else R.drawable.ic_play, if (player.playing) "Pause" else "Play", size,
+            container = MaterialTheme.colorScheme.primary, content = MaterialTheme.colorScheme.onPrimary,
+        ) { player.toggle() }
+    }
+    val comment = @Composable { if (onComment != null) CircleAction(R.drawable.ic_comment, "Comment on this paragraph", 48.dp, onClick = onComment) }
+    val highlight = @Composable { if (onHighlight != null) CircleAction(R.drawable.ic_highlight, "Highlight this paragraph", 48.dp, onClick = onHighlight) }
+
+
     Surface(
         color = MaterialTheme.colorScheme.background,
         modifier = Modifier.fillMaxWidth(),
@@ -216,76 +293,34 @@ fun PlayerBar(
                         modifier = Modifier.padding(bottom = 4.dp),
                     )
                 }
-                Slider(
-                    value = dragging ?: player.positionMs.toFloat(),
-                    onValueChange = { dragging = it },
-                    onValueChangeFinished = {
-                        dragging?.let { player.seek(it.toLong()) }
-                        dragging = null
-                    },
-                    valueRange = 0f..durationMs.coerceAtLeast(1).toFloat(),
-                    thumb = { Box(Modifier.size(16.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)) },
-                    track = { state ->
-                        SliderDefaults.Track(
-                            state,
-                            Modifier.height(4.dp),
-                            colors = SliderDefaults.colors(
-                                activeTrackColor = MaterialTheme.colorScheme.primary,
-                                inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            ),
-                            drawStopIndicator = null,
-                            thumbTrackGapSize = 0.dp,
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth().height(32.dp),
-                )
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "${formatTime(shownMs)} / ${formatTime(durationMs)}",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Box {
-                        Text(
-                            speedLabel(player.speed),
-                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(role = Role.DropdownList) { choosingSpeed = true }
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                                .semantics { contentDescription = "Playback speed ${speedLabel(player.speed)}" },
-                        )
-                        DropdownMenu(expanded = choosingSpeed, onDismissRequest = { choosingSpeed = false }) {
-                            Player.SPEEDS.forEach { speed ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(speedLabel(speed), fontWeight = if (speed == player.speed) FontWeight.Bold else FontWeight.Normal)
-                                    },
-                                    onClick = {
-                                        choosingSpeed = false
-                                        player.changeSpeed(speed)
-                                        settings.playbackSpeed = speed
-                                    },
-                                )
-                            }
-                        }
+                if (littleHeight()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        back()
+                        play(48.dp)
+                        forward()
+                        time(Modifier)
+                        slider(Modifier.weight(1f))
+                        speed()
+                        comment()
+                        highlight()
                     }
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = if (onComment != null) Arrangement.SpaceBetween else Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
-                ) {
-                    if (onComment != null) CircleAction(R.drawable.ic_comment, "Comment on this paragraph", 48.dp, onClick = onComment)
-                    SkipButton(skip, forward = false) { player.seek(player.positionMs - skip * 1000L) }
-                    CircleAction(
-                        if (player.playing) R.drawable.ic_pause else R.drawable.ic_play, if (player.playing) "Pause" else "Play", 60.dp,
-                        container = MaterialTheme.colorScheme.primary, content = MaterialTheme.colorScheme.onPrimary,
-                    ) { player.toggle() }
-                    SkipButton(skip, forward = true) { player.seek(player.positionMs + skip * 1000L) }
-                    if (onHighlight != null) CircleAction(R.drawable.ic_highlight, "Highlight this paragraph", 48.dp, onClick = onHighlight)
+                } else {
+                    slider(Modifier.fillMaxWidth())
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        time(Modifier.weight(1f))
+                        speed()
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = if (onComment != null) Arrangement.SpaceBetween else Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
+                    ) {
+                        comment()
+                        back()
+                        play(60.dp)
+                        forward()
+                        highlight()
+                    }
                 }
             }
         }
@@ -301,6 +336,6 @@ private fun SkipButton(seconds: Int, forward: Boolean, onClick: () -> Unit) = Ic
             contentDescription = if (forward) "Forward $seconds seconds" else "Back $seconds seconds",
             modifier = Modifier.size(34.dp).graphicsLayer { scaleX = if (forward) -1f else 1f },
         )
-        Text("$seconds", fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 3.dp).clearAndSetSemantics {})
+        Text("$seconds", fontSize = fixedSize(9.dp), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 3.dp).clearAndSetSemantics {})
     }
 }

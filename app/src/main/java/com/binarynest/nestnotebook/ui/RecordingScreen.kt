@@ -1,11 +1,13 @@
 package com.binarynest.nestnotebook.ui
 
-import android.content.Context
+import androidx.compose.ui.semantics.onClick
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,9 +27,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
@@ -60,7 +64,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -182,7 +188,7 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
     // The title makes room for the transcript once that is scrolled.
     val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
     val done = recording?.status == RecordingStatus.DONE
-    val compact = keyboardOpen() || (done && tab == TRANSCRIPT && scrolled)
+    val compact = littleHeight() || (done && tab == TRANSCRIPT && scrolled)
 
     fun jumpTo(segmentIdx: Int) {
         val target = segmentList.indexOfFirst { it.idx == segmentIdx }
@@ -538,7 +544,7 @@ private fun TranscriptSearchBar(
 @Composable
 private fun StatusMessageCard(title: String, text: String, icon: Int, action: @Composable () -> Unit) {
     Column(
-        Modifier.fillMaxSize().padding(28.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -641,7 +647,7 @@ private fun SegmentRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val sp = segment.speaker
-        if (sp != null) SpeakerBadge(sp, names, Modifier.clickableRow(onSpeaker))
+        if (sp != null) SpeakerBadge(sp, names, Modifier.clickableRow(onSpeaker).clearAndSetSemantics {})
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (sp != null || showTimestamp) Row(
                 Modifier.heightIn(min = 28.dp),
@@ -654,13 +660,12 @@ private fun SegmentRow(
                     color = speakerColors(sp).second,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false).clickableRow(onSpeaker),
+                    modifier = Modifier.weight(1f, fill = false).clickable(onClickLabel = "Name this speaker", onClick = onSpeaker),
                 )
                 if (showTimestamp) Text(
                     formatTime(segment.startMs),
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     color = colors.onSurfaceVariant,
-                    modifier = Modifier.clickableRow { onPlay(segment.startMs) },
                 )
             }
             Text(
@@ -673,6 +678,16 @@ private fun SegmentRow(
                             play(WordIndex.startMsAt(segment.words, offset) ?: segment.startMs)
                         },
                     )
+                }.semantics {
+                    // Screen readers can't tap a word or hold a finger down.
+                    onClick("Play from here") {
+                        play(segment.startMs)
+                        true
+                    }
+                    onLongClick("Show options") {
+                        actions()
+                        true
+                    }
                 },
                 style = MaterialTheme.typography.bodyLarge,
                 color = colors.onSurface,
@@ -689,7 +704,7 @@ private fun SpeakerBadge(speaker: String, names: Map<String, String>, modifier: 
     Box(Modifier.size(28.dp).clip(CircleShape).background(background).then(modifier), contentAlignment = Alignment.Center) {
         Text(
             speakerInitials(speakerLabel(speaker, names)),
-            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = foreground,
+            fontSize = fixedSize(11.dp), fontWeight = FontWeight.Bold, color = foreground,
         )
     }
 }
@@ -856,7 +871,7 @@ private fun SegmentActionSheet(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Text(
                 "${formatTime(segment.startMs)}" + (speakerDisplay?.let { " · $it" } ?: ""),
                 style = MaterialTheme.typography.labelLarge,
@@ -936,6 +951,7 @@ fun TranscribeSheet(recording: Recording, onDismiss: () -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
