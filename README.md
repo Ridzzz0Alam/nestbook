@@ -2,9 +2,13 @@
 
 An Android app by Binary Nest that records lectures and meetings, transcribes them with ElevenLabs Scribe, and answers questions about them with the AI provider of your choice. Version 0.1.0.
 
-<img src="docs/nest-demo.gif" width="300" alt="A tour of the app: the home screen, a lecture's AI summary and tasks, a chat answer that jumps to its place in the transcript, search, and the task list">
+<p align="center">
+  <img src="docs/nest-demo.gif" width="300" alt="A tour of the app: the home screen, a lecture's AI summary and tasks, a chat answer that jumps to its place in the transcript, search, and the task list">
+</p>
 
-[Watch it as a sharper video](docs/nest-demo.mp4). The lectures and AI answers shown are sample data.
+<p align="center">
+  <a href="docs/nest-demo.mp4">Watch it as a sharper video</a>. The lectures and AI answers shown are sample data.
+</p>
 
 ## Set up
 
