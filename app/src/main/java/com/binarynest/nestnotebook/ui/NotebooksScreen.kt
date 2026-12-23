@@ -236,7 +236,8 @@ fun NotebooksScreen(nav: Navigator) {
     }
 
     if (pickingForRecord && !list.isNullOrEmpty()) {
-        QuickRecordNotebookSheet(
+        PickNotebookSheet(
+            title = "Record into notebook",
             notebooks = list,
             onDismiss = { pickingForRecord = false },
             onPick = { notebookId ->
@@ -496,7 +497,7 @@ private fun NotebookCard(
 private fun count(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"
 
 @Composable
-private fun NewNotebookSheet(onDismiss: () -> Unit, onCreate: (String, String) -> Unit) {
+fun NewNotebookSheet(onDismiss: () -> Unit, onCreate: (String, String) -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var name by rememberSaveable { mutableStateOf("") }
     var language by rememberSaveable { mutableStateOf("") }
@@ -527,8 +528,8 @@ private fun NewNotebookSheet(onDismiss: () -> Unit, onCreate: (String, String) -
             OtterPrimaryButton(
                 enabled = name.isNotBlank(),
                 onClick = {
-                    onDismiss()
                     onCreate(name.trim(), language)
+                    onDismiss()
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -539,7 +540,8 @@ private fun NewNotebookSheet(onDismiss: () -> Unit, onCreate: (String, String) -
 }
 
 @Composable
-private fun QuickRecordNotebookSheet(
+fun PickNotebookSheet(
+    title: String,
     notebooks: List<Notebook>,
     onDismiss: () -> Unit,
     onPick: (Long) -> Unit,
@@ -559,7 +561,7 @@ private fun QuickRecordNotebookSheet(
                 .padding(bottom = 20.dp),
         ) {
             Text(
-                "Record into notebook",
+                title,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),

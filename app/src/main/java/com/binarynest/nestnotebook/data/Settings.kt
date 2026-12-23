@@ -88,6 +88,22 @@ class Settings(context: Context) {
         get() = prefs.getInt("max_source_chars", 240_000)
         set(value) = prefs.edit().putInt("max_source_chars", value).apply()
 
+    var playbackSpeed: Float
+        get() = prefs.getFloat("playback_speed", 1f)
+        set(value) = prefs.edit().putFloat("playback_speed", value).apply()
+
+    var skipSeconds: Int
+        get() = prefs.getInt("skip_seconds", 10)
+        set(value) = prefs.edit().putInt("skip_seconds", value).apply()
+
+    private val positions = context.getSharedPreferences("positions", Context.MODE_PRIVATE)
+
+    /** Where the person stopped listening to a recording; 0 starts from the beginning. */
+    fun position(recordingId: Long): Long = positions.getLong("$recordingId", 0)
+
+    fun setPosition(recordingId: Long, ms: Long) =
+        positions.edit().run { if (ms > 0) putLong("$recordingId", ms) else remove("$recordingId") }.apply()
+
     /** Days before things in the trash are removed for good; 0 keeps them. */
     var trashDays: Int
         get() = prefs.getInt("trash_days", 30)

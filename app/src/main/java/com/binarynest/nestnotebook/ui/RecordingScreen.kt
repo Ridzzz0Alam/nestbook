@@ -99,7 +99,7 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
     val statuses by context.nest.aiJobs.status.collectAsStateWithLifecycle()
     val recording = found?.firstOrNull()
     val finished = recording != null && recording.status != RecordingStatus.RECORDING && recording.status != RecordingStatus.BROKEN
-    val player = rememberPlayer(recording?.filePath?.takeIf { finished })
+    val player = rememberPlayer(id, recording?.filePath?.takeIf { finished }, recording?.durationMs ?: 0)
     val listState = rememberLazyListState()
     val export = rememberMarkdownExport()
     val exportAudio = rememberFileExport()

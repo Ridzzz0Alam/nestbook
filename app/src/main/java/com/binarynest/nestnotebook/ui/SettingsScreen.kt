@@ -134,6 +134,28 @@ fun SettingsScreen(nav: Navigator) {
             }
 
             SettingsCard(
+                sectionLabel = "PLAYBACK",
+                title = "Skip buttons",
+                subtitle = "How far the back and forward buttons jump",
+                badge = null,
+            ) {
+                var skip by remember { mutableStateOf(settings.skipSeconds) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(5, 10, 15, 30).forEach { option ->
+                        FilterChip(
+                            selected = skip == option,
+                            onClick = {
+                                skip = option
+                                settings.skipSeconds = option
+                            },
+                            label = { Text("$option s") },
+                            colors = chipColors(),
+                        )
+                    }
+                }
+            }
+
+            SettingsCard(
                 sectionLabel = "TRASH",
                 title = "Delete automatically",
                 subtitle = "How long deleted things can still be restored. Checked when the app starts and when you open Trash.",

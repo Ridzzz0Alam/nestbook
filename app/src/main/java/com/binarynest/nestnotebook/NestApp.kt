@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.net.Uri
 import com.binarynest.nestnotebook.ai.AiJobs
 import com.binarynest.nestnotebook.data.Repository
 import com.binarynest.nestnotebook.data.Settings
@@ -12,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 class NestApp : Application() {
@@ -20,6 +22,9 @@ class NestApp : Application() {
     val repository by lazy { Repository(this) }
     val settings by lazy { Settings(this) }
     val aiJobs by lazy { AiJobs(this) }
+
+    /** Sound files another app shared with this one, waiting for the person to choose a notebook. */
+    val shared = MutableStateFlow<List<Uri>>(emptyList())
 
     override fun onCreate() {
         super.onCreate()

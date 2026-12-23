@@ -41,6 +41,8 @@ fun NestNavigation() {
         }
     }
 
+    ShareImport(nav)
+
     val id = navArgument("id") { type = NavType.LongType }
     NavHost(controller, startDestination = "notebooks") {
         composable("notebooks") { NotebooksScreen(nav) }

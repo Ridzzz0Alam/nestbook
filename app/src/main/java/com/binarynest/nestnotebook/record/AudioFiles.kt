@@ -80,7 +80,14 @@ object AudioFiles {
     }
 
     /** Copies a sound file the person picked into the app and adds it to the notebook. */
-    fun import(context: Context, repository: Repository, notebookId: Long, uri: Uri): Long {
+    fun import(context: Context, repository: Repository, notebookId: Long, uri: Uri): Long = try {
+        copyIn(context, repository, notebookId, uri)
+    } catch (e: SecurityException) {
+        Log.w(TAG, "No access to the file", e)
+        throw IOException("The other app didn't give access to this file. Save it to the phone and import it from there.")
+    }
+
+    private fun copyIn(context: Context, repository: Repository, notebookId: Long, uri: Uri): Long {
         val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "Imported audio"
         val extension = name.substringAfterLast('.', "").filter { it.isLetterOrDigit() }.take(5).ifEmpty { "m4a" }

@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -38,16 +40,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.binarynest.nestnotebook.R
 import com.binarynest.nestnotebook.core.formatTime
+import com.binarynest.nestnotebook.nest
 import java.io.IOException
 import kotlinx.coroutines.delay
 
 /** Plays one file. Use from the main thread. */
-class Player {
+class Player(initialSpeed: Float = 1f) {
     private var media: MediaPlayer? = null
     private var prepared = false
     private var pendingPlayFrom: Long? = null
@@ -55,14 +61,15 @@ class Player {
         private set
     var positionMs by mutableLongStateOf(0L)
         private set
-    var speed by mutableFloatStateOf(1f)
+    var speed by mutableFloatStateOf(initialSpeed)
         private set
     var problem by mutableStateOf(false)
         private set
 
-    fun open(path: String) {
+    fun open(path: String, startAt: Long = 0) {
         release()
         problem = false
+        positionMs = startAt
         val m = MediaPlayer()
         media = m
         m.setAudioAttributes(
@@ -70,6 +77,7 @@ class Player {
         )
         m.setOnPreparedListener {
             prepared = true
+            if (pendingPlayFrom == null && startAt > 0) seek(startAt)
             pendingPlayFrom?.let(::playFrom)
             pendingPlayFrom = null
         }
@@ -117,13 +125,11 @@ class Player {
         positionMs = target
     }
 
-    fun nextSpeed() {
-        speed = when (speed) {
-            1f -> 1.25f
-            1.25f -> 1.5f
-            1.5f -> 2f
-            else -> 1f
-        }
+    /** Where to continue next time. Starts over when only the last moments are left. */
+    fun resumePoint(durationMs: Long): Long = positionMs.takeIf { it < durationMs - END_MARGIN_MS } ?: 0
+
+    fun changeSpeed(value: Float) {
+        speed = value
         // Setting the speed of a paused player would start it.
         media?.takeIf { prepared && playing }?.let { it.playbackParams = it.playbackParams.setSpeed(speed) }
     }
@@ -144,14 +150,30 @@ class Player {
         prepared = false
         playing = false
     }
+
+    companion object {
+        val SPEEDS = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+        private const val END_MARGIN_MS = 3_000L
+    }
 }
 
 @Composable
-fun rememberPlayer(path: String?): Player {
-    val player = remember { Player() }
+fun rememberPlayer(recordingId: Long, path: String?, durationMs: Long): Player {
+    val settings = LocalContext.current.nest.settings
+    val player = remember { Player(settings.playbackSpeed) }
     DisposableEffect(path) {
-        if (path != null) player.open(path)
-        onDispose { player.release() }
+        if (path != null) player.open(path, settings.position(recordingId))
+        onDispose {
+            if (path != null) settings.setPosition(recordingId, player.resumePoint(durationMs))
+            player.release()
+        }
+    }
+    // Android may end the app without telling the screen, so the place is also kept now and then.
+    LaunchedEffect(player.playing, path) {
+        while (path != null && player.playing) {
+            delay(5_000)
+            settings.setPosition(recordingId, player.resumePoint(durationMs))
+        }
     }
     LaunchedEffect(player.playing) {
         while (player.playing) {
@@ -162,9 +184,14 @@ fun rememberPlayer(path: String?): Player {
     return player
 }
 
+private fun speedLabel(speed: Float) = "${speed.toString().removeSuffix(".0")}×"
+
 @Composable
 fun PlayerBar(player: Player, durationMs: Long) {
     var dragging by remember { mutableStateOf<Float?>(null) }
+    val settings = LocalContext.current.nest.settings
+    val skip = remember { settings.skipSeconds }
+    var choosingSpeed by remember { mutableStateOf(false) }
     val shownMs = dragging?.toLong() ?: player.positionMs
 
     Surface(
@@ -220,18 +247,33 @@ fun PlayerBar(player: Player, durationMs: Long) {
                 ) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         Surface(
-                            onClick = { player.nextSpeed() },
+                            onClick = { choosingSpeed = true },
                             shape = RoundedCornerShape(50),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         ) {
                             Text(
-                                "${player.speed.toString().removeSuffix(".0")}×",
+                                speedLabel(player.speed),
                                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    .semantics { contentDescription = "Playback speed ${speedLabel(player.speed)}" },
                             )
+                        }
+                        DropdownMenu(expanded = choosingSpeed, onDismissRequest = { choosingSpeed = false }) {
+                            Player.SPEEDS.forEach { speed ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(speedLabel(speed), fontWeight = if (speed == player.speed) FontWeight.Bold else FontWeight.Normal)
+                                    },
+                                    onClick = {
+                                        choosingSpeed = false
+                                        player.changeSpeed(speed)
+                                        settings.playbackSpeed = speed
+                                    },
+                                )
+                            }
                         }
                     }
                     Row(
@@ -240,9 +282,9 @@ fun PlayerBar(player: Player, durationMs: Long) {
                     ) {
                         IconAction(
                             R.drawable.ic_rewind,
-                            "Back 10 seconds",
+                            "Back $skip seconds",
                             tint = MaterialTheme.colorScheme.onSurface,
-                        ) { player.seek(player.positionMs - 10_000) }
+                        ) { player.seek(player.positionMs - skip * 1000L) }
 
                         FilledIconButton(
                             onClick = { player.toggle() },
@@ -264,9 +306,9 @@ fun PlayerBar(player: Player, durationMs: Long) {
 
                         IconAction(
                             R.drawable.ic_forward,
-                            "Forward 10 seconds",
+                            "Forward $skip seconds",
                             tint = MaterialTheme.colorScheme.onSurface,
-                        ) { player.seek(player.positionMs + 10_000) }
+                        ) { player.seek(player.positionMs + skip * 1000L) }
                     }
                     Spacer(Modifier.weight(1f))
                 }
