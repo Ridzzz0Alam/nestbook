@@ -91,6 +91,7 @@ class ConnectorsTest {
         FakeServer(answer = """{"data":[{"id":"b"},{"id":"a"}]}""").use { server ->
             assertEquals(listOf("a", "b"), ProviderPreset.OPENAI.create(server.url, "k", "").listModels())
             assertEquals("GET /models HTTP/1.1", server.requestLine)
+            assertEquals("NestNotebook (Android)", server.headers["user-agent"])
         }
     }
 

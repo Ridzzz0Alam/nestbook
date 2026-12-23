@@ -112,6 +112,8 @@ object Http {
         // Never forward an API key to wherever a redirect points.
         conn.instanceFollowRedirects = false
         conn.setRequestProperty("Accept", "application/json")
+        // Some providers, such as Ollama, refuse Android's default name with a 403.
+        conn.setRequestProperty("User-Agent", "NestNotebook (Android)")
         headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
         return conn
     }
@@ -131,7 +133,8 @@ object Http {
 
     internal fun describeError(status: Int, body: String): String {
         val reason = when (status) {
-            401, 403 -> "The API key was refused"
+            401 -> "The API key was refused"
+            403 -> "The provider refused access. Check what the key is allowed to do"
             402 -> "The provider says there is no credit left"
             404 -> "Not found. Check the model name and address"
             413 -> "The request is too large for this provider"
