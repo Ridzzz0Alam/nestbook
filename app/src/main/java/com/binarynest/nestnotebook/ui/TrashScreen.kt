@@ -270,5 +270,5 @@ private fun TrashRow(entry: TrashEntry, days: Int, selecting: Boolean, chosen: B
             Text("${count(left.toInt(), "day")} left", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
     }
-    HorizontalDivider(Modifier.padding(start = 68.dp), thickness = 0.8.dp, color = colors.outlineVariant)
+    HorizontalDivider(Modifier.padding(start = 68.dp), thickness = 0.6.dp, color = colors.outlineVariant)
 }

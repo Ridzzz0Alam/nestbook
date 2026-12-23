@@ -240,16 +240,20 @@ fun PlayerBar(
     }
     val speed = @Composable {
         Box {
-            Text(
-                speedLabel(player.speed),
-                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(role = Role.DropdownList) { choosingSpeed = true }
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                    .semantics { contentDescription = "Playback speed ${speedLabel(player.speed)}" },
-            )
+            Surface(
+                onClick = { choosingSpeed = true },
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.semantics { contentDescription = "Playback speed ${speedLabel(player.speed)}" },
+            ) {
+                Text(
+                    speedLabel(player.speed),
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
             DropdownMenu(expanded = choosingSpeed, onDismissRequest = { choosingSpeed = false }) {
                 Player.SPEEDS.forEach { speed ->
                     DropdownMenuItem(
@@ -274,16 +278,25 @@ fun PlayerBar(
             container = MaterialTheme.colorScheme.primary, content = MaterialTheme.colorScheme.onPrimary,
         ) { player.toggle() }
     }
-    val comment = @Composable { if (onComment != null) CircleAction(R.drawable.ic_comment, "Comment on this paragraph", 48.dp, onClick = onComment) }
-    val highlight = @Composable { if (onHighlight != null) CircleAction(R.drawable.ic_highlight, "Highlight this paragraph", 48.dp, onClick = onHighlight) }
-
+    val comment = @Composable {
+        if (onComment != null) CircleAction(
+            R.drawable.ic_comment, "Comment on this paragraph", 46.dp,
+            container = MaterialTheme.colorScheme.surfaceContainerLow, onClick = onComment,
+        )
+    }
+    val highlight = @Composable {
+        if (onHighlight != null) CircleAction(
+            R.drawable.ic_highlight, "Highlight this paragraph", 46.dp,
+            container = MaterialTheme.colorScheme.surfaceContainerLow, onClick = onHighlight,
+        )
+    }
 
     Surface(
         color = MaterialTheme.colorScheme.background,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.fillMaxWidth()) {
-            HorizontalDivider(thickness = 0.8.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant)
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp)) {
                 if (player.problem) {
                     Text(

@@ -291,7 +291,7 @@ private fun RecorderPanel(state: RecorderState, notebookId: Long) {
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        HorizontalDivider(thickness = 0.8.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant)
         if (active == null) {
             Row(
                 Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically,
@@ -435,9 +435,9 @@ private fun NoteList(notes: List<Note>?, nav: Navigator, onNewNote: () -> Unit) 
         items(notes, key = { it.id }) { n ->
             Card(
                 onClick = { nav.note(n.id) },
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -456,8 +456,8 @@ private fun NoteList(notes: List<Note>?, nav: Navigator, onNewNote: () -> Unit) 
                         if (n.aiGenerated) {
                             StatusPill(
                                 text = "AI Summary",
-                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                 icon = R.drawable.ic_sparkles,
                             )
                         }
@@ -571,7 +571,7 @@ fun TaskCard(task: Task, nav: Navigator, notebook: String? = null, onCite: (Sour
     Card(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -694,7 +694,7 @@ fun ChatTab(
                                 enabled = status.running == null,
                                 shape = RoundedCornerShape(14.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Row(
@@ -728,13 +728,13 @@ fun ChatTab(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         val colors = MaterialTheme.colorScheme
                         Box(
-                            Modifier.size(32.dp).clip(CircleShape).background(if (m.fromUser) colors.tertiaryContainer else colors.primary),
+                            Modifier.size(32.dp).clip(CircleShape).background(if (m.fromUser) colors.primaryContainer else colors.primary),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 painterResource(if (m.fromUser) R.drawable.ic_person else R.drawable.ic_sparkles),
                                 contentDescription = null,
-                                tint = if (m.fromUser) colors.onTertiaryContainer else colors.onPrimary,
+                                tint = if (m.fromUser) colors.onPrimaryContainer else colors.onPrimary,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -759,6 +759,7 @@ fun ChatTab(
         }
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+                HorizontalDivider(thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant)
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -793,7 +794,7 @@ fun ChatTab(
                         leadingIcon = {
                             Icon(
                                 painterResource(R.drawable.ic_sparkles), contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp),
                             )
                         },
                         trailingIcon = {
@@ -812,8 +813,8 @@ fun ChatTab(
                         maxLines = 5,
                         shape = RoundedCornerShape(28.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                             unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                         ),
                     )
@@ -873,7 +874,7 @@ private fun SourcesSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
     ) {
         Column(
             Modifier
@@ -968,7 +969,7 @@ private fun EditNotebookSheet(notebook: Notebook, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
     ) {
         Column(
             Modifier

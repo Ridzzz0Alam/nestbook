@@ -3,9 +3,9 @@ package com.binarynest.nestnotebook.ui
 import android.content.Intent
 import android.provider.Settings as AndroidSettings
 import android.text.format.Formatter
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
@@ -25,7 +26,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -74,6 +74,15 @@ fun SettingsScreen(nav: Navigator) {
     val hasAi = remember { settings.llmKey(settings.provider).isNotEmpty() && settings.model(settings.provider).isNotEmpty() }
 
     SettingsList("Settings", nav) {
+        WorkspaceHeader(
+            email = backup.email,
+            subtitle = when {
+                backup.email != null && backup.problem != null -> "Google Drive backup needs attention"
+                backup.email != null -> "Backed up to Google Drive"
+                else -> "Stored locally on this device"
+            },
+            onClick = { nav.settings(SettingsPage.BACKUP) },
+        )
         SectionBand("Setup")
         RowGroup(
             { LinkRow("Transcription", if (hasScribeKey) "ElevenLabs" else "Not set up") { nav.settings(SettingsPage.TRANSCRIPTION) } },
@@ -124,6 +133,42 @@ fun SettingsScreen(nav: Navigator) {
 }
 
 @Composable
+private fun WorkspaceHeader(email: String?, subtitle: String, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(rowColor())
+            .clickableRow(onClick)
+            .padding(horizontal = 20.dp, vertical = 22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        val badgeText = email?.trim()?.take(1)?.uppercase() ?: "N"
+        Surface(
+            shape = CircleShape,
+            color = if (email != null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+            contentColor = if (email != null) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.size(64.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(badgeText, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            }
+        }
+        Text(
+            email ?: "Nest Notebook",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        StatusPill(
+            text = subtitle,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+    }
+    RowDivider()
+}
+
+@Composable
 fun SettingsPageScreen(page: SettingsPage, nav: Navigator) {
     val settings = LocalContext.current.nest.settings
     when (page) {
@@ -133,8 +178,8 @@ fun SettingsPageScreen(page: SettingsPage, nav: Navigator) {
                 "Theme", nav, theme, settings::setTheme,
                 listOf(
                     Choice(ThemeChoice.SYSTEM, ThemeChoice.SYSTEM.label, "Changes when your phone switches between light and dark"),
-                    Choice(ThemeChoice.LIGHT, ThemeChoice.LIGHT.label, "Always warm paper and white"),
-                    Choice(ThemeChoice.DARK, ThemeChoice.DARK.label, "Always dark, easier on the eyes at night"),
+                    Choice(ThemeChoice.LIGHT, ThemeChoice.LIGHT.label, "Always crisp white"),
+                    Choice(ThemeChoice.DARK, ThemeChoice.DARK.label, "Always cool dark navy, easier on the eyes at night"),
                 ),
             )
         }
@@ -353,11 +398,10 @@ private fun ProviderSettings(provider: ProviderPreset) {
             ),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(
+            NestTonalButton(
                 enabled = !busy,
-                shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
                 onClick = {
                     attempt {
                         val base = settings.baseUrl(provider)
@@ -370,7 +414,7 @@ private fun ProviderSettings(provider: ProviderPreset) {
             NestPrimaryButton(
                 enabled = !busy,
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
                 onClick = {
                     attempt {
                         val answer = settings.activeLlm().complete("Answer with one word.", listOf(LlmMessage(true, "Say OK.")))
@@ -435,7 +479,7 @@ private fun ModelSheet(models: List<String>, selectedModel: String, onDismiss: (
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
     ) {
         Column(
             Modifier

@@ -159,13 +159,39 @@ fun TopBar(
             TopAppBar(title = titleText, navigationIcon = backButton, actions = { actions() }, colors = colors)
         }
         if (showDivider) {
-            HorizontalDivider(thickness = 0.8.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }
 
 @Composable
 fun NestPrimaryButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 22.dp, vertical = 13.dp),
+    content: @Composable RowScope.() -> Unit,
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
+        shape = RoundedCornerShape(50),
+        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+        ),
+        contentPadding = contentPadding,
+        content = content,
+    )
+}
+
+/** Soft blue-tinted secondary CTA pill matching the Otter secondary button style. */
+@Composable
+fun NestTonalButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
@@ -177,11 +203,12 @@ fun NestPrimaryButton(
         enabled = enabled,
         modifier = modifier,
         shape = RoundedCornerShape(50),
+        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
         ),
         contentPadding = contentPadding,
         content = content,
@@ -213,26 +240,26 @@ fun NestBottomDock(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.navigationBarsPadding()) {
-            HorizontalDivider(thickness = 0.8.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant)
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 left.forEach { DockActionButton(it, Modifier.weight(1f)) }
 
-                // Round action button with subtle halo.
+                // Crisp circular Otter-style record button.
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 4.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp),
                 ) {
                     Box(
                         Modifier
-                            .size(66.dp)
+                            .size(60.dp)
                             .clip(CircleShape)
-                            .background(recordColor.copy(alpha = 0.14f)),
+                            .background(recordColor.copy(alpha = 0.12f)),
                     )
                     Surface(
                         onClick = onRecord,
@@ -240,14 +267,14 @@ fun NestBottomDock(
                         color = recordColor,
                         contentColor = recordContentColor,
                         modifier = Modifier
-                            .size(56.dp)
-                            .shadow(8.dp, CircleShape, ambientColor = recordColor, spotColor = recordColor),
+                            .size(52.dp)
+                            .shadow(6.dp, CircleShape, ambientColor = recordColor.copy(alpha = 0.45f), spotColor = recordColor.copy(alpha = 0.45f)),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 painterResource(recordIcon),
                                 contentDescription = recordLabel,
-                                modifier = Modifier.size(26.dp),
+                                modifier = Modifier.size(24.dp),
                             )
                         }
                     }
@@ -350,14 +377,14 @@ fun EmptyState(
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (icon != null) {
             Box(
                 Modifier
-                    .size(56.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .size(60.dp)
+                    .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
@@ -368,7 +395,7 @@ fun EmptyState(
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
         }
         Text(
             title,
@@ -383,7 +410,7 @@ fun EmptyState(
             textAlign = TextAlign.Center,
         )
         if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             NestPrimaryButton(onClick = onAction) {
                 Text(actionLabel, fontWeight = FontWeight.SemiBold)
             }
@@ -395,7 +422,8 @@ fun EmptyState(
 fun ConfirmDialog(title: String, text: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(22.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         title = { Text(title, fontWeight = FontWeight.Bold) },
         text = { Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant) },
         confirmButton = {
@@ -426,7 +454,8 @@ fun TextDialog(title: String, initial: String, multiline: Boolean = false, onDis
     var text by rememberSaveable { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(22.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         title = { Text(title, fontWeight = FontWeight.Bold) },
         text = {
             OutlinedTextField(

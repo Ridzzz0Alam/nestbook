@@ -250,12 +250,13 @@ fun HomeScreen(nav: Navigator) {
 private fun RoundAction(icon: Int, label: String, onClick: () -> Unit) {
     FilledIconButton(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
+        shape = CircleShape,
+        modifier = Modifier.size(40.dp),
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
-    ) { Icon(painterResource(icon), contentDescription = label, modifier = Modifier.size(22.dp)) }
+    ) { Icon(painterResource(icon), contentDescription = label, modifier = Modifier.size(20.dp)) }
 }
 
 @Composable
@@ -263,13 +264,14 @@ private fun HomeTabs(selected: Int, onSelect: (Int) -> Unit) {
     PrimaryTabRow(
         selectedTabIndex = selected,
         containerColor = MaterialTheme.colorScheme.background,
-        divider = { HorizontalDivider(thickness = 0.8.dp, color = MaterialTheme.colorScheme.outlineVariant) },
+        contentColor = MaterialTheme.colorScheme.primary,
+        divider = { HorizontalDivider(thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant) },
     ) {
         listOf("Recordings", "Tasks").forEachIndexed { i, label ->
             Tab(
                 selected = selected == i,
                 onClick = { onSelect(i) },
-                selectedContentColor = MaterialTheme.colorScheme.onSurface,
+                selectedContentColor = MaterialTheme.colorScheme.primary,
                 unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 text = {
                     Text(
@@ -410,12 +412,12 @@ private fun FeedCard(item: HomeRecording, showNotebook: Boolean, onTranscribe: (
         }
         Card(
             onClick = onClick,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.weight(1f),
         ) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(r.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     listOfNotNull(
@@ -429,11 +431,17 @@ private fun FeedCard(item: HomeRecording, showNotebook: Boolean, onTranscribe: (
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (item.preview.isNotBlank()) {
-                    Text(item.preview, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        item.preview,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 FeedStatus(r.status)
                 if (onTranscribe != null && (r.status == RecordingStatus.READY || r.status == RecordingStatus.FAILED)) {
-                    NestPrimaryButton(
+                    NestTonalButton(
                         onClick = { onTranscribe(r) },
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     ) { Text(if (r.status == RecordingStatus.FAILED) "Try again" else "Transcribe", fontWeight = FontWeight.SemiBold) }

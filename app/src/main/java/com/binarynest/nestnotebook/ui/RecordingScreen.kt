@@ -642,7 +642,7 @@ private fun SegmentRow(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(if (current) colors.primaryContainer.copy(alpha = 0.32f) else Color.Transparent)
+            .background(if (current) colors.primaryContainer.copy(alpha = 0.45f) else Color.Transparent)
             .padding(8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -710,15 +710,21 @@ private fun SpeakerBadge(speaker: String, names: Map<String, String>, modifier: 
 }
 
 @Composable
-private fun CommentLine(comment: String) = Row(
-    Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp, vertical = 8.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
+private fun CommentLine(comment: String) = Surface(
+    shape = RoundedCornerShape(10.dp),
+    color = MaterialTheme.colorScheme.surfaceContainerLow,
+    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
 ) {
-    Icon(
-        painterResource(R.drawable.ic_comment), contentDescription = "Comment",
-        modifier = Modifier.padding(top = 1.dp).size(16.dp), tint = MaterialTheme.colorScheme.primary,
-    )
-    Text(comment, style = MaterialTheme.typography.bodySmall)
+    Row(
+        Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_comment), contentDescription = "Comment",
+            modifier = Modifier.padding(top = 1.dp).size(15.dp), tint = MaterialTheme.colorScheme.primary,
+        )
+        Text(comment, style = MaterialTheme.typography.bodySmall)
+    }
 }
 
 private fun Context.study(recording: Recording, tool: StudyTool) {
@@ -788,7 +794,7 @@ private fun CreateRow(label: String, enabled: Boolean, onClick: () -> Unit) = Su
     enabled = enabled,
     shape = RoundedCornerShape(14.dp),
     color = MaterialTheme.colorScheme.surfaceContainerLowest,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
     modifier = Modifier.fillMaxWidth(),
 ) {
     Row(
@@ -869,7 +875,7 @@ private fun SegmentActionSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Text(
@@ -945,7 +951,7 @@ fun TranscribeSheet(recording: Recording, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
     ) {
         Column(
             Modifier

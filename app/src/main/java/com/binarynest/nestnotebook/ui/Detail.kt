@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.dp
 fun BigTitle(title: String, modifier: Modifier = Modifier) = Text(
     title,
     style = MaterialTheme.typography.headlineSmall,
-    fontWeight = FontWeight.SemiBold,
+    fontWeight = FontWeight.Bold,
     maxLines = 3,
     overflow = TextOverflow.Ellipsis,
     modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics { heading() },
@@ -50,7 +50,7 @@ fun BigTitle(title: String, modifier: Modifier = Modifier) = Text(
 /** Small facts with an icon, such as the date and the length. */
 @Composable
 fun MetaRow(vararg facts: Pair<Int, String>) = FlowRow(
-    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     verticalArrangement = Arrangement.spacedBy(4.dp),
 ) {
@@ -71,19 +71,26 @@ fun MetaRow(vararg facts: Pair<Int, String>) = FlowRow(
 @Composable
 fun DetailTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) = PrimaryScrollableTabRow(
     selectedTabIndex = selected,
-    edgePadding = 0.dp,
+    edgePadding = 8.dp,
     minTabWidth = 72.dp,
     containerColor = MaterialTheme.colorScheme.background,
     contentColor = MaterialTheme.colorScheme.primary,
-    divider = { HorizontalDivider(thickness = 0.8.dp, color = MaterialTheme.colorScheme.outlineVariant) },
+    divider = { HorizontalDivider(thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant) },
 ) {
     labels.forEachIndexed { i, label ->
         Tab(
             selected = selected == i,
             onClick = { onSelect(i) },
             selectedContentColor = MaterialTheme.colorScheme.primary,
-            unselectedContentColor = MaterialTheme.colorScheme.onSurface,
-            text = { Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1) },
+            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (selected == i) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                )
+            },
         )
     }
 }
@@ -103,7 +110,7 @@ fun CircleAction(
     label: String,
     size: Dp = 52.dp,
     enabled: Boolean = true,
-    container: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    container: Color = MaterialTheme.colorScheme.surfaceContainer,
     content: Color = MaterialTheme.colorScheme.onSurface,
     onClick: () -> Unit,
 ) = FilledIconButton(
@@ -114,10 +121,10 @@ fun CircleAction(
     colors = IconButtonDefaults.filledIconButtonColors(
         containerColor = container,
         contentColor = content,
-        disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
     ),
-) { Icon(painterResource(icon), contentDescription = label, modifier = Modifier.size(size * 0.45f)) }
+) { Icon(painterResource(icon), contentDescription = label, modifier = Modifier.size(size * 0.44f)) }
 
 /** Also true on a phone held sideways. */
 @Composable

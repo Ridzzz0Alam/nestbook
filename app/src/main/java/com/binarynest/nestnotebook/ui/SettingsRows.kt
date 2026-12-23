@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -40,7 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.binarynest.nestnotebook.R
 
-// The building blocks of the settings pages: full-width rows in groups, with tinted bands between them.
+// Crisp iOS/Otter-inspired grouped settings rows: pure white rows separated by hairline inset dividers
+// over subtle cool section bands.
 
 @Composable
 fun rowColor(): Color = MaterialTheme.colorScheme.surfaceContainerLowest
@@ -53,7 +55,7 @@ fun SettingsList(title: String, nav: Navigator, content: @Composable ColumnScope
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState())) {
             content()
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(32.dp))
         }
     }
 }
@@ -62,10 +64,10 @@ fun SettingsList(title: String, nav: Navigator, content: @Composable ColumnScope
 fun SectionBand(title: String) {
     Text(
         title.uppercase(),
-        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.6.sp),
-        fontWeight = FontWeight.Bold,
+        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
+        fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 10.dp).semantics { heading() },
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 8.dp).semantics { heading() },
     )
 }
 
@@ -76,37 +78,49 @@ fun NoteBand(text: String) {
         text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
     )
 }
 
 @Composable
-fun BandGap() = Spacer(Modifier.height(16.dp))
+fun BandGap() = Spacer(Modifier.height(14.dp))
 
 @Composable
-fun RowDivider() = HorizontalDivider(thickness = 0.8.dp, color = MaterialTheme.colorScheme.outlineVariant)
+fun RowDivider() = HorizontalDivider(thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant)
+
+@Composable
+private fun InsetRowDivider() = HorizontalDivider(
+    modifier = Modifier.background(rowColor()).padding(start = 20.dp),
+    thickness = 0.6.dp,
+    color = MaterialTheme.colorScheme.outlineVariant,
+)
 
 @Composable
 fun RowGroup(vararg rows: @Composable () -> Unit) {
     RowDivider()
-    rows.forEach { row ->
+    rows.forEachIndexed { index, row ->
         row()
-        RowDivider()
+        if (index < rows.lastIndex) InsetRowDivider() else RowDivider()
     }
 }
 
 @Composable
 private fun BaseRow(modifier: Modifier, content: @Composable RowScope.() -> Unit) {
     Row(
-        Modifier.fillMaxWidth().background(rowColor()).then(modifier).heightIn(min = 60.dp).padding(horizontal = 20.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().background(rowColor()).then(modifier).heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         content = content,
     )
 }
 
 @Composable
-private fun RowScope.RowTitle(title: String) = Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+private fun RowScope.RowTitle(title: String) = Text(
+    title,
+    Modifier.weight(1f),
+    style = MaterialTheme.typography.bodyLarge,
+    fontWeight = FontWeight.Normal,
+)
 
 @Composable
 private fun RowValue(value: String) = Text(
@@ -124,8 +138,8 @@ fun LinkRow(title: String, value: String? = null, onClick: () -> Unit) = BaseRow
     Icon(
         painterResource(R.drawable.ic_chevron_right),
         contentDescription = null,
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.size(20.dp),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+        modifier = Modifier.size(18.dp),
     )
 }
 
@@ -139,14 +153,24 @@ fun ValueRow(title: String, value: String) = BaseRow(Modifier.semantics(mergeDes
 fun SwitchRow(title: String, on: Boolean, onChange: (Boolean) -> Unit) =
     BaseRow(Modifier.toggleable(on, role = Role.Switch, onValueChange = onChange)) {
         RowTitle(title)
-        Switch(checked = on, onCheckedChange = null)
+        Switch(
+            checked = on,
+            onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                uncheckedThumbColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                uncheckedBorderColor = Color.Transparent,
+            ),
+        )
     }
 
 /** A large heading with an explanation, and whatever belongs under it. */
 @Composable
 fun DetailBlock(title: String, text: String, content: @Composable ColumnScope.() -> Unit = {}) {
     Column(
-        Modifier.fillMaxWidth().background(rowColor()).padding(20.dp),
+        Modifier.fillMaxWidth().background(rowColor()).padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
@@ -162,15 +186,20 @@ data class Choice<T>(val value: T, val title: String, val text: String?)
 fun <T> ChoicePage(title: String, nav: Navigator, selected: T, onPick: (T) -> Unit, choices: List<Choice<T>>, note: String? = null) {
     SettingsList(title, nav) {
         Column(Modifier.selectableGroup()) {
-            choices.forEach { choice ->
+            choices.forEachIndexed { index, choice ->
                 val chosen = choice.value == selected
                 BaseRow(Modifier.selectable(chosen, role = Role.RadioButton) { onPick(choice.value) }) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(choice.title, style = MaterialTheme.typography.bodyLarge)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            choice.title,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        )
                         if (choice.text != null) {
                             Text(
                                 choice.text,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -179,7 +208,7 @@ fun <T> ChoicePage(title: String, nav: Navigator, selected: T, onPick: (T) -> Un
                         Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     }
                 }
-                RowDivider()
+                if (index < choices.lastIndex) InsetRowDivider() else RowDivider()
             }
         }
         if (note != null) NoteBand(note)

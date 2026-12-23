@@ -129,9 +129,9 @@ fun ActiveRecordingBanner(state: RecorderState, onOpenNotebook: (Long) -> Unit) 
 @Composable
 fun SetupPromptCard(onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
     Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp),
@@ -166,10 +166,10 @@ fun SetupPromptCard(onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
                 "Record and play back right away. Add your ElevenLabs and AI provider keys in Settings whenever you're ready.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(end = 8.dp, top = 6.dp),
+                modifier = Modifier.padding(end = 8.dp, top = 4.dp),
             )
             Spacer(Modifier.height(10.dp))
-            NestPrimaryButton(
+            NestTonalButton(
                 onClick = onOpenSettings,
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             ) {
@@ -187,33 +187,34 @@ fun NotebookCard(
     onDelete: () -> Unit,
     onClick: () -> Unit,
 ) {
+    val (badgeBg, badgeFg) = speakerColors(notebook.id.toString())
     Card(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
         border = BorderStroke(
-            width = 1.dp,
+            width = 0.8.dp,
             color = if (isRecordingHere) nestColors.recording.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant,
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            Modifier.padding(start = 16.dp, end = 4.dp, top = 14.dp, bottom = 14.dp),
+            Modifier.padding(start = 15.dp, end = 4.dp, top = 13.dp, bottom = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Box(
                 Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (isRecordingHere) nestColors.recordingContainer else MaterialTheme.colorScheme.primaryContainer),
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(if (isRecordingHere) nestColors.recordingContainer else badgeBg),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painterResource(if (isRecordingHere) R.drawable.ic_mic else R.drawable.ic_folder),
                     contentDescription = null,
-                    tint = if (isRecordingHere) nestColors.recording else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp),
+                    tint = if (isRecordingHere) nestColors.recording else badgeFg,
+                    modifier = Modifier.size(20.dp),
                 )
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -269,7 +270,7 @@ fun NewNotebookSheet(onDismiss: () -> Unit, onCreate: (String, String) -> Unit) 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
     ) {
         Column(
             Modifier
@@ -317,7 +318,7 @@ fun PickNotebookSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
     ) {
         Column(
             Modifier
