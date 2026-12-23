@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -119,35 +120,38 @@ fun TopBar(
     title: String,
     onBack: (() -> Unit)?,
     showDivider: Boolean = false,
+    centered: Boolean = false,
     actions: @Composable () -> Unit = {},
 ) {
     Column(Modifier.background(MaterialTheme.colorScheme.background)) {
-        TopAppBar(
-            title = {
-                Text(
-                    title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
+        val titleText: @Composable () -> Unit = {
+            Text(
+                title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        val backButton: @Composable () -> Unit = {
+            if (onBack != null) {
+                IconAction(
+                    icon = R.drawable.ic_back,
+                    label = "Back",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    onClick = onBack,
                 )
-            },
-            navigationIcon = {
-                if (onBack != null) {
-                    IconAction(
-                        icon = R.drawable.ic_back,
-                        label = "Back",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        onClick = onBack,
-                    )
-                }
-            },
-            actions = { actions() },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background,
-                scrolledContainerColor = MaterialTheme.colorScheme.background,
-            ),
+            }
+        }
+        val colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.background,
+            scrolledContainerColor = MaterialTheme.colorScheme.background,
         )
+        if (centered) {
+            CenterAlignedTopAppBar(title = titleText, navigationIcon = backButton, actions = { actions() }, colors = colors)
+        } else {
+            TopAppBar(title = titleText, navigationIcon = backButton, actions = { actions() }, colors = colors)
+        }
         if (showDivider) {
             HorizontalDivider(thickness = 0.8.dp, color = MaterialTheme.colorScheme.outlineVariant)
         }

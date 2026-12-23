@@ -20,6 +20,7 @@ class Navigator(private val go: (String) -> Unit, val back: () -> Unit) {
     fun recording(id: Long, segment: Int = -1) = go("recording/$id?segment=$segment")
     fun note(id: Long) = go("note/$id")
     fun settings() = go("settings")
+    fun settings(page: SettingsPage) = go("settings/${page.name}")
     fun search() = go("search")
     fun trash() = go("trash")
     fun tour() = go("tour")
@@ -63,6 +64,7 @@ fun NestNavigation() {
         ) { RecordingScreen(it.arguments!!.getLong("id"), it.arguments!!.getInt("segment"), nav) }
         composable("note/{id}", listOf(id)) { NoteScreen(it.arguments!!.getLong("id"), nav) }
         composable("settings") { SettingsScreen(nav) }
+        composable("settings/{page}") { SettingsPageScreen(SettingsPage.valueOf(it.arguments!!.getString("page")!!), nav) }
         composable("search") { SearchScreen(nav) }
         composable("tour") { TourScreen(nav) }
         composable("trash") { TrashScreen(nav) }
