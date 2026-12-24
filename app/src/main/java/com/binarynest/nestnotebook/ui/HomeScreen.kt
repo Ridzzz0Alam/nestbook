@@ -6,9 +6,18 @@ import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,22 +34,24 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,6 +63,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -61,8 +75,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.binarynest.nestnotebook.R
 import com.binarynest.nestnotebook.core.Folder
@@ -79,16 +96,26 @@ import com.binarynest.nestnotebook.record.RecorderState
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import kotlin.math.abs
 
 /** What a notebook is being chosen for. */
 private enum class PickFor { RECORD, CHAT }
+
+private enum class HomeTab { RECORDINGS, TASKS, NOTEBOOKS }
+
+/** What the home screen lists. Null means everything. */
+private data class HomePage(val tab: HomeTab, val folder: Long? = null, val notebook: Long? = null) {
+    fun includes(folderId: Long?, notebookId: Long) = (folder == null || folderId == folder) && (notebook == null || notebookId == notebook)
+}
 
 @Composable
 fun HomeScreen(
     nav: Navigator,
     showNotebooks: Boolean = false,
     onShowNotebooks: (Boolean) -> Unit = {},
+    onOpenLiveSheet: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val settings = context.nest.settings
@@ -97,10 +124,11 @@ fun HomeScreen(
     val recordings by rememberQuery { homeRecordings() }
     val tasks by rememberQuery { homeTasks() }
     val recorder by RecorderService.state.collectAsStateWithLifecycle()
-    val startRecording = rememberRecordStarter(onStarted = { nav.notebook(it) })
+    val startRecording = rememberRecordStarter(onStarted = { onOpenLiveSheet() })
     val writer = rememberWriter()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var chosenFolder by rememberSaveable { mutableStateOf<Long?>(null) }
+    var chosenNotebook by rememberSaveable { mutableStateOf<Long?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var addingFolder by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf<PickFor?>(null) }
@@ -110,7 +138,10 @@ fun HomeScreen(
         if (files.isNotEmpty()) context.nest.shared.value = files
     }
 
-    val hasAnyKey = settings.scribeKey.isNotEmpty() || settings.llmKey(settings.provider).isNotEmpty()
+    // Decrypting a key is slow, so never while drawing. Until it is known, nothing asks for a key.
+    val hasAnyKey by produceState(true) {
+        value = withContext(Dispatchers.IO) { settings.scribeKey.isNotEmpty() || settings.llmKey(settings.provider).isNotEmpty() }
+    }
     val list = notebooks
     LaunchedEffect(list?.isEmpty()) {
         // Only for someone new: a person with notebooks already knows the app.
@@ -120,6 +151,7 @@ fun HomeScreen(
         }
     }
     val folder = folders?.firstOrNull { it.id == chosenFolder }
+    val selectedNotebook = list?.firstOrNull { it.id == chosenNotebook }
     val active = recorder as? RecorderState.Active
 
     fun pick(purpose: PickFor, id: Long) = when (purpose) {
@@ -143,7 +175,7 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.background)
                     .statusBarsPadding()
-                    .padding(start = 18.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+                    .padding(start = 18.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
             ) {
                 Row(
                     Modifier.fillMaxWidth(),
@@ -158,7 +190,30 @@ fun HomeScreen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).semantics { heading() },
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box {
+                            var menuOpen by remember { mutableStateOf(false) }
+                            RoundAction(R.drawable.ic_more, "More options") { menuOpen = true }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                listOf<Triple<Int, String, () -> Unit>>(
+                                    Triple(R.drawable.ic_tune, "Settings") { nav.settings() },
+                                    Triple(R.drawable.ic_trash, "Trash") { nav.trash() },
+                                    Triple(R.drawable.ic_sparkles, "Quick tour") { nav.tour() },
+                                ).forEach { (icon, label, onClick) ->
+                                    DropdownMenuItem(
+                                        text = { Text(label) },
+                                        leadingIcon = { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            menuOpen = false
+                                            onClick()
+                                        },
+                                    )
+                                }
+                            }
+                        }
                         Box {
                             var open by remember { mutableStateOf(false) }
                             RoundAction(R.drawable.ic_add, "Add") { open = true }
@@ -170,7 +225,7 @@ fun HomeScreen(
                                 ).forEach { (icon, label, onClick) ->
                                     DropdownMenuItem(
                                         text = { Text(label) },
-                                        leadingIcon = { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(20.dp)) },
+                                        leadingIcon = { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp)) },
                                         onClick = {
                                             open = false
                                             onClick()
@@ -200,7 +255,7 @@ fun HomeScreen(
                 recordContentColor = if (active != null) nestColors.onRecording else MaterialTheme.colorScheme.onPrimary,
                 onRecord = {
                     when {
-                        active != null -> nav.notebook(active.notebookId)
+                        active != null -> onOpenLiveSheet()
                         recorder == RecorderState.Saving -> Unit
                         else -> choose(PickFor.RECORD)
                     }
@@ -209,12 +264,35 @@ fun HomeScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (!showNotebooks) {
+            AnimatedVisibility(!showNotebooks, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 val openTaskCount = tasks?.count { !it.task.done } ?: 0
-                HomeTabs(tab, openTaskCount) { tab = it }
+                HomeFilterPills(
+                    folders = folders.orEmpty(),
+                    notebooks = list.orEmpty(),
+                    selectedTab = tab,
+                    selectedFolderId = folder?.id,
+                    selectedNotebookId = selectedNotebook?.id,
+                    openTasks = openTaskCount,
+                    onSelectAll = {
+                        tab = 0
+                        chosenFolder = null
+                        chosenNotebook = null
+                    },
+                    onSelectFolder = { id ->
+                        tab = 0
+                        chosenFolder = id
+                        chosenNotebook = null
+                    },
+                    onSelectNotebook = { id ->
+                        tab = 0
+                        chosenFolder = null
+                        chosenNotebook = id
+                    },
+                    onSelectTasks = { tab = 1 },
+                )
             }
             if (recorder != RecorderState.Idle) {
-                ActiveRecordingBanner(recorder) { notebookId -> nav.notebook(notebookId) }
+                ActiveRecordingBanner(recorder) { onOpenLiveSheet() }
             }
             // Part of the lists, so that it scrolls away with them.
             val setup: (@Composable () -> Unit)? = if (hasAnyKey || setupDismissed) null else {
@@ -228,7 +306,6 @@ fun HomeScreen(
                     )
                 }
             }
-            val picker = @Composable { FolderPicker(folders.orEmpty(), folder) { chosenFolder = it } }
             when {
                 list == null -> Unit
                 list.isEmpty() -> EmptyState(
@@ -238,12 +315,32 @@ fun HomeScreen(
                     actionLabel = "New notebook",
                     onAction = { adding = true },
                 )
-                showNotebooks -> NotebookList(
-                    list, folders.orEmpty(), folder, active?.notebookId, nav, setup,
-                    onFolder = { chosenFolder = it }, onNewFolder = { addingFolder = true },
-                )
-                tab == 0 -> RecordingFeed(recordings?.filter { folder == null || it.folderId == folder.id }, nav, picker, setup)
-                else -> TaskFeed(tasks?.filter { folder == null || it.folderId == folder.id }, nav, picker, setup)
+                else -> TabContent(
+                    // The list of notebooks has its own choice of folder, which is not a change of page.
+                    if (showNotebooks) HomePage(HomeTab.NOTEBOOKS)
+                    else HomePage(if (tab == 0) HomeTab.RECORDINGS else HomeTab.TASKS, folder?.id, selectedNotebook?.id),
+                    Modifier.weight(1f),
+                    position = { page ->
+                        when {
+                            page.tab == HomeTab.NOTEBOOKS -> Int.MAX_VALUE
+                            page.tab == HomeTab.TASKS -> Int.MAX_VALUE - 1
+                            page.notebook != null -> 1 + folders.orEmpty().size + list.indexOfFirst { it.id == page.notebook }
+                            page.folder != null -> 1 + folders.orEmpty().indexOfFirst { it.id == page.folder }
+                            else -> 0
+                        }
+                    },
+                ) { page ->
+                    when (page.tab) {
+                        HomeTab.NOTEBOOKS -> NotebookList(
+                            list, folders.orEmpty(), folder, active?.notebookId, nav, setup,
+                            onFolder = { chosenFolder = it }, onNewFolder = { addingFolder = true },
+                        )
+                        HomeTab.RECORDINGS -> RecordingFeed(
+                            recordings?.filter { page.includes(it.folderId, it.recording.notebookId) }, nav, top = setup,
+                        )
+                        HomeTab.TASKS -> TaskFeed(tasks?.filter { page.includes(it.folderId, it.task.notebookId) }, nav, top = setup)
+                    }
+                }
             }
         }
     }
@@ -283,7 +380,7 @@ private fun IosSearchBarPlaceholder(onClick: () -> Unit) {
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth().height(40.dp),
+        modifier = Modifier.fillMaxWidth().height(38.dp),
     ) {
         Row(
             Modifier.fillMaxSize().padding(horizontal = 12.dp),
@@ -294,86 +391,133 @@ private fun IosSearchBarPlaceholder(onClick: () -> Unit) {
                 painterResource(R.drawable.ic_search),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(17.dp),
             )
             Text(
-                "Search…",
+                "Search recordings, transcripts…",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                painterResource(R.drawable.ic_mic),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                modifier = Modifier.size(16.dp),
             )
         }
     }
 }
 
+/** Crisp 34dp iOS circular top-right action button without Material's 48dp visual padding bloat. */
 @Composable
 private fun RoundAction(icon: Int, label: String, onClick: () -> Unit) {
-    FilledIconButton(
+    Surface(
         onClick = onClick,
         shape = CircleShape,
-        modifier = Modifier.size(36.dp),
-        colors = IconButtonDefaults.filledIconButtonColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            contentColor = MaterialTheme.colorScheme.primary,
-        ),
-    ) { Icon(painterResource(icon), contentDescription = label, modifier = Modifier.size(20.dp)) }
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        contentColor = MaterialTheme.colorScheme.primary,
+        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)),
+        modifier = Modifier
+            .size(34.dp)
+            .semantics { contentDescription = label },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp))
+        }
+    }
 }
 
-@Composable
-private fun HomeTabs(selected: Int, openTasks: Int, onSelect: (Int) -> Unit) {
-    val labels = listOf("Recordings", if (openTasks > 0) "Tasks · $openTasks" else "Tasks")
-    IosSegmentedControl(
-        labels = labels,
-        selected = selected,
-        onSelect = onSelect,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-    )
-}
+private data class FilterPillSpec(
+    val key: String,
+    val label: String,
+    val selected: Boolean,
+    val onClick: () -> Unit,
+)
 
-/** Limits the lists to one folder. Without folders there is nothing to choose. */
+/** Horizontal scrollable iOS filter pills with a gliding solid cobalt capsule that moves and morphs between tabs. */
 @Composable
-private fun FolderPicker(folders: List<Folder>, selected: Folder?, onSelect: (Long?) -> Unit) {
-    if (folders.isEmpty()) return
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Row(
-            Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .clickable(onClickLabel = "Choose a folder", role = Role.DropdownList) { open = true }
-                .heightIn(min = 36.dp)
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                selected?.name ?: "All folders",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            Icon(
-                painterResource(R.drawable.ic_unfold),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(16.dp),
+private fun HomeFilterPills(
+    folders: List<Folder>,
+    notebooks: List<Notebook>,
+    selectedTab: Int,
+    selectedFolderId: Long?,
+    selectedNotebookId: Long?,
+    openTasks: Int,
+    onSelectAll: () -> Unit,
+    onSelectFolder: (Long) -> Unit,
+    onSelectNotebook: (Long) -> Unit,
+    onSelectTasks: () -> Unit,
+) {
+    val allActive = selectedTab == 0 && selectedFolderId == null && selectedNotebookId == null
+    val pills = buildList {
+        add(FilterPillSpec("all", "All Notes", allActive, onSelectAll))
+        if (folders.isNotEmpty()) {
+            folders.forEach { f ->
+                add(FilterPillSpec("folder-${f.id}", f.name, selectedTab == 0 && selectedFolderId == f.id) { onSelectFolder(f.id) })
+            }
+        } else {
+            notebooks.take(8).forEach { nb ->
+                add(FilterPillSpec("nb-${nb.id}", nb.name, selectedTab == 0 && selectedNotebookId == nb.id) { onSelectNotebook(nb.id) })
+            }
+        }
+        val tasksLabel = if (openTasks > 0) "Tasks · $openTasks" else "Tasks"
+        add(FilterPillSpec("tasks", tasksLabel, selectedTab == 1, onSelectTasks))
+    }
+
+    val selectedIndex = pills.indexOfFirst { it.selected }.coerceAtLeast(0)
+    val bounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
+    val indicatorX = remember { Animatable(0f) }
+    val indicatorW = remember { Animatable(0f) }
+    var initialized by remember { mutableStateOf(false) }
+
+    val target = bounds[selectedIndex]
+    LaunchedEffect(selectedIndex, target) {
+        if (target != null) {
+            if (!initialized) {
+                indicatorX.snapTo(target.first)
+                indicatorW.snapTo(target.second)
+                initialized = true
+            } else {
+                launch { indicatorX.animateTo(target.first, tabGlide()) }
+                launch { indicatorW.animateTo(target.second, tabGlide()) }
+            }
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        // Gliding solid cobalt capsule moving from one filter tab to another
+        if (indicatorW.value > 0f) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .layout { measurable, constraints ->
+                        val w = indicatorW.value.roundToInt().coerceIn(0, constraints.maxWidth)
+                        val placeable = measurable.measure(Constraints.fixed(w, constraints.maxHeight))
+                        layout(constraints.maxWidth, constraints.maxHeight) {
+                            placeable.placeRelative(indicatorX.value.roundToInt(), 0)
+                        }
+                    }
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.primary),
             )
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            (listOf<Folder?>(null) + folders).forEach { folder ->
-                DropdownMenuItem(
-                    text = { Text(folder?.name ?: "All folders") },
-                    trailingIcon = if (folder?.id == selected?.id) {
-                        { Icon(painterResource(R.drawable.ic_check), contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary) }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        open = false
-                        onSelect(folder?.id)
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            pills.forEachIndexed { idx, pill ->
+                IosFilterPill(
+                    label = pill.label,
+                    selected = pill.selected,
+                    onClick = pill.onClick,
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        bounds[idx] = coords.positionInParent().x to coords.size.width.toFloat()
                     },
                 )
             }
@@ -382,11 +526,53 @@ private fun FolderPicker(folders: List<Folder>, selected: Folder?, onSelect: (Lo
 }
 
 @Composable
+private fun IosFilterPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bgColor by animateColorAsState(
+        if (selected) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.78f),
+        tabGlide(),
+        label = "pillBg",
+    )
+    val borderColor by animateColorAsState(
+        if (selected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f),
+        tabGlide(),
+        label = "pillBorder",
+    )
+    val textColor by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        tabGlide(),
+        label = "pillText",
+    )
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = bgColor,
+        border = BorderStroke(0.6.dp, borderColor),
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .selectable(selected, role = Role.Tab, onClick = onClick),
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = textColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+        )
+    }
+}
+
+@Composable
 private fun FeedHeader(title: String, picker: @Composable () -> Unit = {}) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 6.dp),
+            .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -401,7 +587,7 @@ private fun FeedHeader(title: String, picker: @Composable () -> Unit = {}) {
     }
 }
 
-private val feedPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp)
+private val feedPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp)
 
 @Composable
 fun RecordingFeed(
@@ -509,10 +695,10 @@ private fun FeedRow(item: HomeRecording, showNotebook: Boolean, onTranscribe: ((
                 }
             }
 
-            // Second line: Notebook · Time + inline status pill.
+            // Second line: Notebook · Time + colored status badges.
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 val meta = listOfNotNull(
                     item.notebook.takeIf { showNotebook },
@@ -527,6 +713,20 @@ private fun FeedRow(item: HomeRecording, showNotebook: Boolean, onTranscribe: ((
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 FeedStatus(r.status)
+                if (r.status == RecordingStatus.DONE && item.lost > 0) {
+                    StatusPill(
+                        text = "Explained",
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+                if (item.openTasks > 0) {
+                    StatusPill(
+                        text = count(item.openTasks, "task"),
+                        containerColor = nestColors.successContainer,
+                        contentColor = nestColors.onSuccessContainer,
+                    )
+                }
             }
 
             // Excerpt preview
@@ -548,12 +748,10 @@ private fun FeedRow(item: HomeRecording, showNotebook: Boolean, onTranscribe: ((
                 ) { Text(if (r.status == RecordingStatus.FAILED) "Try again" else "Transcribe", fontWeight = FontWeight.SemiBold) }
             }
 
-            // Bottom row: Subtle mini audio waveform signature + count pills.
+            // Bottom row: Subtle mini audio waveform signature + remaining count pills.
             val counts = listOf(
                 Triple(R.drawable.ic_highlight, item.highlights, "highlight"),
-                Triple(R.drawable.ic_lost, item.lost, "unclear moment"),
                 Triple(R.drawable.ic_comment, item.comments, "comment"),
-                Triple(R.drawable.ic_check, item.openTasks, "open task"),
             ).filter { it.second > 0 }
 
             Row(
@@ -647,7 +845,7 @@ private fun CountPill(icon: Int, n: Int, description: String) {
 }
 
 @Composable
-private fun TaskFeed(tasks: List<HomeTask>?, nav: Navigator, picker: @Composable () -> Unit, top: (@Composable () -> Unit)?) {
+private fun TaskFeed(tasks: List<HomeTask>?, nav: Navigator, picker: @Composable () -> Unit = {}, top: (@Composable () -> Unit)? = null) {
     val writer = rememberWriter()
     var editing by remember { mutableStateOf<Task?>(null) }
     if (tasks == null) return

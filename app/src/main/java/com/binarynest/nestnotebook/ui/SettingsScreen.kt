@@ -31,6 +31,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,8 +80,11 @@ fun SettingsScreen(nav: Navigator) {
     var notify by remember { mutableStateOf(settings.notifyTranscript) }
     var explain by remember { mutableStateOf(settings.explainMarks) }
     // Read again each time this screen is shown, so they are current after a visit to a page.
-    val hasScribeKey = remember { settings.scribeKey.isNotEmpty() }
-    val hasAi = remember { settings.llmKey(settings.provider).isNotEmpty() && settings.model(settings.provider).isNotEmpty() }
+    // Decrypting a key is slow, so not while the screen slides in. Null until it is known.
+    val hasScribeKey by produceState<Boolean?>(null) { value = withContext(Dispatchers.IO) { settings.scribeKey.isNotEmpty() } }
+    val hasAi by produceState<Boolean?>(null) {
+        value = withContext(Dispatchers.IO) { settings.llmKey(settings.provider).isNotEmpty() && settings.model(settings.provider).isNotEmpty() }
+    }
 
     SettingsList("Settings", nav) {
         WorkspaceHeader(
@@ -94,8 +98,8 @@ fun SettingsScreen(nav: Navigator) {
         )
         SectionBand("Setup")
         RowGroup(
-            { LinkRow("Transcription", if (hasScribeKey) "ElevenLabs" else "Not set up") { nav.settings(SettingsPage.TRANSCRIPTION) } },
-            { LinkRow("AI & chat", if (hasAi) settings.provider.label else "Not set up") { nav.settings(SettingsPage.AI) } },
+            { LinkRow("Transcription", hasScribeKey?.let { if (it) "ElevenLabs" else "Not set up" }) { nav.settings(SettingsPage.TRANSCRIPTION) } },
+            { LinkRow("AI & chat", hasAi?.let { if (it) settings.provider.label else "Not set up" }) { nav.settings(SettingsPage.AI) } },
             { LinkRow("Spending", spent?.let { Money.format(it.total) }) { nav.settings(SettingsPage.SPENDING) } },
         )
         SectionBand("Preferences")

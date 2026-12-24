@@ -117,11 +117,11 @@ private const val TASKS = 3
 private enum class NotebookDialog { EDIT, MOVE, DELETE, CLEAR_CHAT, SOURCES }
 
 @Composable
-fun NotebookScreen(id: Long, nav: Navigator, openChat: Boolean = false) {
+fun NotebookScreen(id: Long, nav: Navigator, openChat: Boolean = false, onOpenLiveSheet: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val writer = rememberWriter()
-    val startRecording = rememberRecordStarter()
+    val startRecording = rememberRecordStarter(onStarted = { onOpenLiveSheet() })
     val notebook by rememberQuery(id) { listOfNotNull(notebook(id)) }
     val recordings by rememberQuery(id) { recordings(id) }
     val feed by rememberQuery(id) { homeRecordings().filter { it.recording.notebookId == id } }
@@ -175,9 +175,8 @@ fun NotebookScreen(id: Long, nav: Navigator, openChat: Boolean = false) {
             }
         },
         bottomBar = {
-            if (recorder != RecorderState.Idle) {
-                RecorderPanel(recorder, id)
-            } else if (!keyboardOpen()) {
+            if (!keyboardOpen()) {
+                val active = recorder as? RecorderState.Active
                 NestBottomDock(
                     left = listOf(
                         DockAction(R.drawable.ic_home, "Home") { nav.home(notebooks = false) },
@@ -190,9 +189,16 @@ fun NotebookScreen(id: Long, nav: Navigator, openChat: Boolean = false) {
                         DockAction(R.drawable.ic_tune, "Settings") { nav.settings() },
                     ),
                     recordIcon = R.drawable.ic_mic,
-                    recordLabel = "Record",
-                    recordColor = MaterialTheme.colorScheme.primary,
-                    onRecord = { startRecording(id) },
+                    recordLabel = if (active != null) "Open live recording" else "Record",
+                    recordColor = if (active != null) nestColors.recording else MaterialTheme.colorScheme.primary,
+                    recordContentColor = if (active != null) nestColors.onRecording else MaterialTheme.colorScheme.onPrimary,
+                    onRecord = {
+                        when {
+                            active != null -> onOpenLiveSheet()
+                            recorder == RecorderState.Saving -> Unit
+                            else -> startRecording(id)
+                        }
+                    },
                 )
             }
         },
@@ -224,11 +230,14 @@ fun NotebookScreen(id: Long, nav: Navigator, openChat: Boolean = false) {
                     R.drawable.ic_comment to (Languages.nameOf(current.language) ?: "Any language"),
                 )
             }
+            if (recorder != RecorderState.Idle) {
+                ActiveRecordingBanner(recorder) { onOpenLiveSheet() }
+            }
             DetailTabs(listOf("Recordings", "Notes", "AI Chat", "Tasks"), tab) { tab = it }
             if (importing) LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
             val status = statuses[id] ?: AiStatus()
             AiStatusBar(status, id)
-            when (tab) {
+            TabContent(tab, Modifier.weight(1f), position = { it }) { page -> when (page) {
                 RECORDINGS -> RecordingFeed(feed, nav, showNotebook = false, onTranscribe = { transcribeTarget = it })
                 NOTES -> NoteList(notes, nav) {
                     scope.launch {
@@ -244,7 +253,7 @@ fun NotebookScreen(id: Long, nav: Navigator, openChat: Boolean = false) {
                 else -> ChatTab(id, choice, status, nav, onSources = { dialog = NotebookDialog.SOURCES }) { tool ->
                     context.nest.aiJobs.study(id, tool, choice, current?.name.orEmpty())
                 }
-            }
+            } }
         }
     }
 
@@ -286,180 +295,6 @@ private fun exportNotebook(repository: Repository, id: Long): String = buildStri
                 r.title, repository.segments(r.id), repository.speakerNames(r.id), repository.annotations(r.id),
                 lost = repository.marks(r.id), label = label,
             ),
-        )
-    }
-}
-
-/** The controls of a running recording, styled after Apple Voice Memos precision sheets. */
-@Composable
-private fun RecorderPanel(state: RecorderState, notebookId: Long) {
-    val context = LocalContext.current
-    val samples = remember { mutableStateListOf<Float>() }
-    val active = state as? RecorderState.Active
-    if (active != null) {
-        LaunchedEffect(active.elapsedMs, active.level, active.paused) {
-            samples.add(if (active.paused || active.silenced) 0.04f else active.level.coerceIn(0.05f, 1f))
-            while (samples.size > WAVE_BARS) samples.removeAt(0)
-        }
-    }
-    Surface(
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = 10.dp,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            Modifier.fillMaxWidth().navigationBarsPadding(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            // Subtle iOS sheet grabber handle.
-            Box(
-                Modifier
-                    .padding(top = 8.dp, bottom = 4.dp)
-                    .size(width = 36.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.outlineVariant),
-            )
-            if (active == null) {
-                Row(
-                    Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
-                    Text("Saving the recording…", style = MaterialTheme.typography.titleSmall)
-                }
-                return@Column
-            }
-            if (active.silenced) {
-                Text(
-                    "Another app is using the microphone. Only silence is being recorded.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = nestColors.onRecordingContainer,
-                    modifier = Modifier.fillMaxWidth().background(nestColors.recordingContainer).padding(horizontal = 16.dp, vertical = 10.dp),
-                )
-            }
-            // Live pill + tabular mono timer + crisp waveform bars.
-            val where = if (active.notebookId == notebookId) "" else " in another notebook"
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = if (active.paused) MaterialTheme.colorScheme.surfaceContainer else nestColors.recordingContainer,
-                modifier = Modifier.padding(top = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(
-                        Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(if (active.paused) MaterialTheme.colorScheme.onSurfaceVariant else nestColors.recording),
-                    )
-                    Text(
-                        (if (active.paused) "PAUSED" else "LIVE") + where +
-                            if (active.marks > 0) " · " + RecorderService.momentsMarked(active.marks) else "",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (active.paused) MaterialTheme.colorScheme.onSurfaceVariant else nestColors.onRecordingContainer,
-                    )
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                val color = when {
-                    active.silenced -> nestColors.recording
-                    active.paused -> MaterialTheme.colorScheme.outline
-                    else -> MaterialTheme.colorScheme.primary
-                }
-                Waveform(samples, color, Modifier.weight(1f).height(34.dp))
-                Text(
-                    formatTime(active.elapsedMs),
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontFamily = MonoFont,
-                        fontWeight = FontWeight.Medium,
-                        fontFeatureSettings = "tnum",
-                    ),
-                )
-                Waveform(samples.reversed(), color, Modifier.weight(1f).height(34.dp), fromStart = true)
-            }
-            // Wide and apart from Stop, so that it can be pressed without looking.
-            val lost = @Composable { modifier: Modifier ->
-                NestTonalButton(onClick = { RecorderService.mark(context) }, modifier = modifier.heightIn(min = 56.dp), enabled = !active.paused) {
-                    Icon(painterResource(R.drawable.ic_lost), contentDescription = null, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text("I'm lost", style = MaterialTheme.typography.titleMedium)
-                }
-            }
-            val sideways = littleHeight()
-            if (!sideways) lost(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 12.dp))
-            Row(
-                Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(32.dp),
-            ) {
-                if (sideways) lost(Modifier.weight(1f))
-                if (active.paused) {
-                    CircleAction(
-                        R.drawable.ic_mic, "Resume", 58.dp,
-                        container = MaterialTheme.colorScheme.primary, content = MaterialTheme.colorScheme.onPrimary,
-                    ) { RecorderService.resume(context) }
-                } else {
-                    CircleAction(
-                        R.drawable.ic_pause, "Pause", 58.dp,
-                        container = MaterialTheme.colorScheme.surfaceContainer,
-                    ) { RecorderService.pause(context) }
-                }
-                // Apple Voice Memos signature ring-framed red stop button.
-                Surface(
-                    onClick = { RecorderService.stop(context) },
-                    shape = CircleShape,
-                    color = Color.Transparent,
-                    border = BorderStroke(3.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.size(66.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = nestColors.recording,
-                            contentColor = nestColors.onRecording,
-                            modifier = Modifier.size(30.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    painterResource(R.drawable.ic_stop),
-                                    contentDescription = "Stop",
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private const val WAVE_BARS = 24
-
-/** [samples] fill the bars up to the right edge, or from the left edge with [fromStart]. The rest stay dots. */
-@Composable
-private fun Waveform(samples: List<Float>, color: Color, modifier: Modifier, fromStart: Boolean = false) = Canvas(modifier) {
-    val step = size.width / WAVE_BARS
-    val bar = (step * 0.5f).coerceAtLeast(2.dp.toPx())
-    val offset = if (fromStart) 0 else WAVE_BARS - samples.size
-    for (i in 0 until WAVE_BARS) {
-        val sample = samples.getOrNull(i - offset)
-        val height = ((sample ?: 0f) * size.height).coerceAtLeast(bar)
-        drawRoundRect(
-            color = if (sample == null) color.copy(alpha = 0.3f) else color,
-            topLeft = Offset(i * step + (step - bar) / 2, (size.height - height) / 2),
-            size = Size(bar, height),
-            cornerRadius = CornerRadius(bar / 2),
         )
     }
 }

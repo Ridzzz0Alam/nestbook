@@ -9,6 +9,14 @@ import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,8 +57,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -97,6 +107,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /** Null until the first result is there. */
 @Composable
@@ -223,7 +234,8 @@ data class DockAction(
 )
 
 /**
- * Floating iOS frosted-pill dock with the circular Record orb centered between left and right actions.
+ * Floating iOS frosted-pill dock with a gliding active capsule that moves smoothly between tabs
+ * around the centered circular Record orb.
  */
 @Composable
 fun NestBottomDock(
@@ -235,66 +247,140 @@ fun NestBottomDock(
     recordContentColor: Color = MaterialTheme.colorScheme.onPrimary,
     onRecord: () -> Unit,
 ) {
+    val allActions = remember(left, right) { left + right }
+    val activeIndex = allActions.indexOfFirst { it.active }
+    val slotBounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
+    val indicatorX = remember { Animatable(0f) }
+    val indicatorW = remember { Animatable(0f) }
+    var initialized by remember { mutableStateOf(false) }
+
+    val targetBounds = slotBounds[activeIndex]
+    val previousBounds = slotBounds[DockMotion.lastIndex]
+    LaunchedEffect(activeIndex, targetBounds) {
+        if (activeIndex >= 0 && targetBounds != null) {
+            if (!initialized) {
+                if (previousBounds != null && DockMotion.lastIndex != activeIndex) {
+                    indicatorX.snapTo(previousBounds.first)
+                    indicatorW.snapTo(previousBounds.second)
+                    launch { indicatorX.animateTo(targetBounds.first, tabGlide()) }
+                    launch { indicatorW.animateTo(targetBounds.second, tabGlide()) }
+                } else {
+                    indicatorX.snapTo(targetBounds.first)
+                    indicatorW.snapTo(targetBounds.second)
+                }
+                initialized = true
+            } else {
+                launch { indicatorX.animateTo(targetBounds.first, tabGlide()) }
+                launch { indicatorW.animateTo(targetBounds.second, tabGlide()) }
+            }
+            DockMotion.lastIndex = activeIndex
+        }
+    }
+
     Box(
         Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.92f))
+            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.94f))
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
     ) {
         Surface(
-            shape = RoundedCornerShape(32.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.96f),
+            shape = RoundedCornerShape(30.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.98f),
             border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)),
-            shadowElevation = 6.dp,
+            shadowElevation = 8.dp,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(
+            Box(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 6.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                left.forEach { DockActionButton(it, Modifier.weight(1f)) }
-
-                // Centered signature circular Record orb.
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 6.dp),
-                ) {
+                // Single gliding pill indicator that physically travels from one tab to another.
+                if (activeIndex >= 0 && indicatorW.value > 0f) {
                     Box(
                         Modifier
-                            .size(58.dp)
-                            .clip(CircleShape)
-                            .background(recordColor.copy(alpha = 0.12f)),
+                            .matchParentSize()
+                            .layout { measurable, constraints ->
+                                val w = indicatorW.value.roundToInt().coerceIn(0, constraints.maxWidth)
+                                val h = (constraints.maxHeight - 2.dp.roundToPx()).coerceAtLeast(0)
+                                val placeable = measurable.measure(Constraints.fixed(w, h))
+                                layout(constraints.maxWidth, constraints.maxHeight) {
+                                    placeable.placeRelative(
+                                        x = indicatorX.value.roundToInt(),
+                                        y = (constraints.maxHeight - h) / 2,
+                                    )
+                                }
+                            }
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
                     )
-                    Surface(
-                        onClick = onRecord,
-                        shape = CircleShape,
-                        color = recordColor,
-                        contentColor = recordContentColor,
-                        shadowElevation = 6.dp,
-                        modifier = Modifier
-                            .size(50.dp)
-                            .shadow(
-                                elevation = 8.dp,
-                                shape = CircleShape,
-                                ambientColor = recordColor.copy(alpha = 0.45f),
-                                spotColor = recordColor.copy(alpha = 0.45f),
-                            ),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                painterResource(recordIcon),
-                                contentDescription = recordLabel,
-                                modifier = Modifier.size(23.dp),
-                            )
-                        }
-                    }
                 }
 
-                right.forEach { DockActionButton(it, Modifier.weight(1f)) }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    left.forEachIndexed { idx, action ->
+                        DockActionButton(
+                            action = action,
+                            modifier = Modifier
+                                .weight(1f)
+                                .onGloballyPositioned { coords ->
+                                    slotBounds[idx] = coords.positionInParent().x to coords.size.width.toFloat()
+                                },
+                        )
+                    }
+
+                    // Centered signature circular Record orb.
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .background(recordColor.copy(alpha = 0.14f)),
+                        )
+                        Surface(
+                            onClick = onRecord,
+                            shape = CircleShape,
+                            color = recordColor,
+                            contentColor = recordContentColor,
+                            shadowElevation = 4.dp,
+                            modifier = Modifier
+                                .size(46.dp)
+                                .shadow(
+                                    elevation = 6.dp,
+                                    shape = CircleShape,
+                                    ambientColor = recordColor.copy(alpha = 0.4f),
+                                    spotColor = recordColor.copy(alpha = 0.4f),
+                                ),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painterResource(recordIcon),
+                                    contentDescription = recordLabel,
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    right.forEachIndexed { offset, action ->
+                        val idx = left.size + offset
+                        DockActionButton(
+                            action = action,
+                            modifier = Modifier
+                                .weight(1f)
+                                .onGloballyPositioned { coords ->
+                                    slotBounds[idx] = coords.positionInParent().x to coords.size.width.toFloat()
+                                },
+                        )
+                    }
+                }
             }
         }
     }
@@ -302,15 +388,22 @@ fun NestBottomDock(
 
 @Composable
 private fun DockActionButton(action: DockAction, modifier: Modifier = Modifier) {
-    val tint = if (action.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    val pillBg = if (action.active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+    val tint by animateColorAsState(
+        if (action.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        tabGlide(),
+        label = "dockTint",
+    )
+    val iconScale by animateFloatAsState(
+        if (action.active) 1.1f else 1f,
+        tabGlide(),
+        label = "dockIconScale",
+    )
     val scale = LocalDensity.current.fontScale
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(24.dp))
-            .background(pillBg)
+            .clip(RoundedCornerShape(22.dp))
             .selectable(action.active, role = Role.Tab, onClick = action.onClick)
-            .padding(vertical = 7.dp, horizontal = 4.dp),
+            .padding(vertical = 6.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -318,12 +411,17 @@ private fun DockActionButton(action: DockAction, modifier: Modifier = Modifier) 
             painterResource(action.icon),
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier
+                .size(19.dp)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                },
         )
         Text(
             action.label,
             style = MaterialTheme.typography.labelSmall,
-            fontSize = MaterialTheme.typography.labelSmall.fontSize * (minOf(scale, 1.08f) / scale),
+            fontSize = MaterialTheme.typography.labelSmall.fontSize * (minOf(scale, 1.05f) / scale),
             fontWeight = if (action.active) FontWeight.SemiBold else FontWeight.Medium,
             color = tint,
             maxLines = 1,
@@ -345,30 +443,38 @@ fun IosSegmentedControl(
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier.fillMaxWidth(),
     ) {
-        Row(
-            Modifier.padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            labels.forEachIndexed { index, label ->
-                val isSelected = index == selected
-                Surface(
-                    shape = RoundedCornerShape(8.5.dp),
-                    color = if (isSelected) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent,
-                    shadowElevation = if (isSelected) 1.5.dp else 0.dp,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(8.5.dp))
-                        .selectable(isSelected, role = Role.Tab) { onSelect(index) },
-                ) {
+        // Read while placing only, so that nothing is composed again as the marker slides.
+        val position = animateFloatAsState(selected.toFloat(), snappy(), label = "tabMarker")
+        Box(Modifier.padding(3.dp)) {
+            Surface(
+                shape = RoundedCornerShape(8.5.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                shadowElevation = 1.5.dp,
+                modifier = Modifier.matchParentSize().layout { measurable, constraints ->
+                    val width = constraints.maxWidth / labels.size
+                    val marker = measurable.measure(Constraints.fixed(width, constraints.maxHeight))
+                    layout(constraints.maxWidth, constraints.maxHeight) { marker.placeRelative((position.value * width).roundToInt(), 0) }
+                },
+            ) {}
+            Row {
+                labels.forEachIndexed { index, label ->
+                    val isSelected = index == selected
+                    val color by animateColorAsState(
+                        if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, snappy(), label = "tabText",
+                    )
                     Box(
-                        Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.5.dp))
+                            .selectable(isSelected, role = Role.Tab) { onSelect(index) }
+                            .padding(horizontal = 6.dp, vertical = 7.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             label,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = color,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

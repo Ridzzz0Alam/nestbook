@@ -1,11 +1,18 @@
 package com.binarynest.nestnotebook.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
@@ -16,6 +23,7 @@ import androidx.navigation.navArgument
 import com.binarynest.nestnotebook.core.SourceRef
 import com.binarynest.nestnotebook.nest
 import com.binarynest.nestnotebook.record.RecorderService
+import com.binarynest.nestnotebook.record.RecorderState
 
 /** Where screens can go. */
 class Navigator(
@@ -42,6 +50,26 @@ class Navigator(
 fun NestNavigation() {
     val controller = rememberNavController()
     var showNotebooks by rememberSaveable { mutableStateOf(false) }
+    var showLiveSheet by rememberSaveable { mutableStateOf(false) }
+    val recorder by RecorderService.state.collectAsStateWithLifecycle()
+    var wasIdle by remember { mutableStateOf(recorder == RecorderState.Idle) }
+
+    LaunchedEffect(recorder) {
+        when (recorder) {
+            RecorderState.Idle -> {
+                showLiveSheet = false
+                wasIdle = true
+            }
+            is RecorderState.Active -> {
+                if (wasIdle) {
+                    showLiveSheet = true
+                    wasIdle = false
+                }
+            }
+            RecorderState.Saving -> Unit
+        }
+    }
+
     val nav = Navigator(
         go = { controller.navigate(it) },
         back = { controller.popBackStack() },
@@ -71,21 +99,52 @@ fun NestNavigation() {
     }
 
     val id = navArgument("id") { type = NavType.LongType }
-    NavHost(controller, startDestination = "notebooks") {
-        composable("notebooks") { HomeScreen(nav, showNotebooks = showNotebooks, onShowNotebooks = { showNotebooks = it }) }
-        composable(
-            "notebook/{id}?chat={chat}",
-            listOf(id, navArgument("chat") { type = NavType.BoolType; defaultValue = false }),
-        ) { NotebookScreen(it.arguments!!.getLong("id"), nav, it.arguments!!.getBoolean("chat")) }
-        composable(
-            "recording/{id}?segment={segment}",
-            listOf(id, navArgument("segment") { type = NavType.IntType; defaultValue = -1 }),
-        ) { RecordingScreen(it.arguments!!.getLong("id"), it.arguments!!.getInt("segment"), nav) }
-        composable("note/{id}", listOf(id)) { NoteScreen(it.arguments!!.getLong("id"), nav) }
-        composable("settings") { SettingsScreen(nav) }
-        composable("settings/{page}") { SettingsPageScreen(SettingsPage.valueOf(it.arguments!!.getString("page")!!), nav) }
-        composable("search") { SearchScreen(nav) }
-        composable("tour") { TourScreen(nav) }
-        composable("trash") { TrashScreen(nav) }
+    Box(Modifier.fillMaxSize()) {
+        NavHost(
+            controller, startDestination = "notebooks",
+            enterTransition = { openEnter() }, exitTransition = { openExit() },
+            popEnterTransition = { closeEnter() }, popExitTransition = { closeExit() },
+        ) {
+            composable("notebooks") {
+                HomeScreen(
+                    nav = nav,
+                    showNotebooks = showNotebooks,
+                    onShowNotebooks = { showNotebooks = it },
+                    onOpenLiveSheet = { showLiveSheet = true },
+                )
+            }
+            composable(
+                "notebook/{id}?chat={chat}",
+                listOf(id, navArgument("chat") { type = NavType.BoolType; defaultValue = false }),
+            ) {
+                NotebookScreen(
+                    id = it.arguments!!.getLong("id"),
+                    nav = nav,
+                    openChat = it.arguments!!.getBoolean("chat"),
+                    onOpenLiveSheet = { showLiveSheet = true },
+                )
+            }
+            composable(
+                "recording/{id}?segment={segment}",
+                listOf(id, navArgument("segment") { type = NavType.IntType; defaultValue = -1 }),
+            ) { RecordingScreen(it.arguments!!.getLong("id"), it.arguments!!.getInt("segment"), nav) }
+            composable("note/{id}", listOf(id)) { NoteScreen(it.arguments!!.getLong("id"), nav) }
+            composable("settings") { SettingsScreen(nav) }
+            composable("settings/{page}") { SettingsPageScreen(SettingsPage.valueOf(it.arguments!!.getString("page")!!), nav) }
+            composable("search") { SearchScreen(nav) }
+            composable("tour") { TourScreen(nav) }
+            composable("trash") { TrashScreen(nav) }
+        }
+
+        AnimatedVisibility(
+            visible = showLiveSheet && recorder != RecorderState.Idle,
+            enter = slideInVertically(initialOffsetY = { it }),
+            exit = slideOutVertically(targetOffsetY = { it }),
+        ) {
+            LiveRecordingSheet(
+                state = recorder,
+                onHide = { showLiveSheet = false },
+            )
+        }
     }
 }

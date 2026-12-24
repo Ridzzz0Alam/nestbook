@@ -211,11 +211,11 @@ fun PlayerBar(
                 dragging = null
             },
             valueRange = 0f..durationMs.coerceAtLeast(1).toFloat(),
-            thumb = { Box(Modifier.size(16.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)) },
+            thumb = { Box(Modifier.size(13.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)) },
             track = { state ->
                 SliderDefaults.Track(
                     state,
-                    Modifier.height(4.dp),
+                    Modifier.height(3.5.dp),
                     colors = SliderDefaults.colors(
                         activeTrackColor = MaterialTheme.colorScheme.primary,
                         inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -224,22 +224,10 @@ fun PlayerBar(
                     thumbTrackGapSize = 0.dp,
                 )
             },
-            modifier = modifier.height(32.dp).semantics {
+            modifier = modifier.height(22.dp).semantics {
                 contentDescription = "Position"
                 stateDescription = "${formatTime(shownMs)} of ${formatTime(durationMs)}"
             },
-        )
-    }
-    val time = @Composable { modifier: Modifier ->
-        Text(
-            "${formatTime(shownMs)} / ${formatTime(durationMs)}",
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontFamily = MonoFont,
-                fontFeatureSettings = "tnum",
-            ),
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = modifier,
         )
     }
     val speed = @Composable {
@@ -258,23 +246,23 @@ fun PlayerBar(
                     ),
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                 )
             }
             DropdownMenu(expanded = choosingSpeed, onDismissRequest = { choosingSpeed = false }) {
-                Player.SPEEDS.forEach { speed ->
+                Player.SPEEDS.forEach { sp ->
                     DropdownMenuItem(
                         text = {
                             Text(
-                                speedLabel(speed),
+                                speedLabel(sp),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFont),
-                                fontWeight = if (speed == player.speed) FontWeight.Bold else FontWeight.Normal,
+                                fontWeight = if (sp == player.speed) FontWeight.Bold else FontWeight.Normal,
                             )
                         },
                         onClick = {
                             choosingSpeed = false
-                            player.changeSpeed(speed)
-                            settings.playbackSpeed = speed
+                            player.changeSpeed(sp)
+                            settings.playbackSpeed = sp
                         },
                     )
                 }
@@ -285,72 +273,97 @@ fun PlayerBar(
     val forward = @Composable { SkipButton(skip, forward = true) { player.seek(player.positionMs + skip * 1000L) } }
     val play = @Composable { size: Dp ->
         CircleAction(
-            if (player.playing) R.drawable.ic_pause else R.drawable.ic_play, if (player.playing) "Pause" else "Play", size,
-            container = MaterialTheme.colorScheme.primary, content = MaterialTheme.colorScheme.onPrimary,
+            if (player.playing) R.drawable.ic_pause else R.drawable.ic_play,
+            if (player.playing) "Pause" else "Play",
+            size,
+            container = MaterialTheme.colorScheme.primary,
+            content = MaterialTheme.colorScheme.onPrimary,
         ) { player.toggle() }
-    }
-    val comment = @Composable {
-        if (onComment != null) CircleAction(
-            R.drawable.ic_comment, "Comment on this paragraph", 44.dp,
-            container = MaterialTheme.colorScheme.surfaceContainer, onClick = onComment,
-        )
-    }
-    val highlight = @Composable {
-        if (onHighlight != null) CircleAction(
-            R.drawable.ic_highlight, "Highlight this paragraph", 44.dp,
-            container = MaterialTheme.colorScheme.surfaceContainer, onClick = onHighlight,
-        )
     }
 
     Box(
         Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background.copy(alpha = 0.94f))
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 14.dp),
     ) {
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            border = androidx.compose.foundation.BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)),
+            border = androidx.compose.foundation.BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)),
             shadowElevation = 6.dp,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
                 if (player.problem) {
                     Text(
                         "This recording can't be played.",
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(bottom = 4.dp),
+                        modifier = Modifier.padding(bottom = 6.dp),
                     )
                 }
-                if (littleHeight()) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        back()
-                        play(44.dp)
-                        forward()
-                        time(Modifier)
-                        slider(Modifier.weight(1f))
-                        speed()
-                        comment()
-                        highlight()
+                // Compact iOS Mini Audio Player primary row (Mockup Screen 3): Play + Scrubber/Times + Speed
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    play(40.dp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                formatTime(shownMs),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = MonoFont,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                formatTime(durationMs),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = MonoFont,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        slider(Modifier.fillMaxWidth())
                     }
-                } else {
-                    slider(Modifier.fillMaxWidth())
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        time(Modifier.weight(1f))
-                        speed()
-                    }
+                    speed()
+                }
+
+                // Slim secondary utility row (skip -/+ and transcript comment/highlight)
+                if (!littleHeight()) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 4.dp),
+                        Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = if (onComment != null) Arrangement.SpaceBetween else Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        comment()
-                        back()
-                        play(54.dp)
-                        forward()
-                        highlight()
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            back()
+                            forward()
+                        }
+                        if (onComment != null || onHighlight != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (onComment != null) {
+                                    MiniPlayerChip(R.drawable.ic_comment, "Comment", onComment)
+                                }
+                                if (onHighlight != null) {
+                                    MiniPlayerChip(R.drawable.ic_highlight, "Highlight", onHighlight)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -358,15 +371,44 @@ fun PlayerBar(
     }
 }
 
+@Composable
+private fun MiniPlayerChip(icon: Int, label: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(14.dp))
+            Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
 /** A round arrow with the number of seconds inside. */
 @Composable
-private fun SkipButton(seconds: Int, forward: Boolean, onClick: () -> Unit) = IconButton(onClick = onClick) {
+private fun SkipButton(seconds: Int, forward: Boolean, onClick: () -> Unit) = IconButton(
+    onClick = onClick,
+    modifier = Modifier.size(34.dp),
+) {
     Box(contentAlignment = Alignment.Center) {
         Icon(
             painterResource(R.drawable.ic_replay),
             contentDescription = if (forward) "Forward $seconds seconds" else "Back $seconds seconds",
-            modifier = Modifier.size(34.dp).graphicsLayer { scaleX = if (forward) -1f else 1f },
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(26.dp).graphicsLayer { scaleX = if (forward) -1f else 1f },
         )
-        Text("$seconds", fontSize = fixedSize(9.dp), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 3.dp).clearAndSetSemantics {})
+        Text(
+            "$seconds",
+            fontSize = fixedSize(8.dp),
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp).clearAndSetSemantics {},
+        )
     }
 }

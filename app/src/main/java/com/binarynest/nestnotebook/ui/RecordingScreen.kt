@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -34,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
@@ -62,6 +64,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -155,6 +160,14 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
     var matchCursor by rememberSaveable { mutableIntStateOf(0) }
 
     val segmentList = segments.orEmpty()
+    val inlineExplained = remember(lost) {
+        lost.orEmpty().filter { !it.resolved && it.explanation.isNotEmpty() }
+    }
+    val explainedLabels by rememberQuery(id, inlineExplained) {
+        if (inlineExplained.isEmpty()) emptyMap()
+        else citationLabels(inlineExplained.flatMap { Citations.all(it.explanation) }.toSet())
+    }
+    val transcriptOffset = inlineExplained.size
     val speakerCount = remember(segmentList) { segmentList.mapNotNull { it.speaker }.distinct().size }
     val foldedQuery = remember(searchQuery) { SearchText.fold(searchQuery).trim() }
     val matchIndices = remember(segmentList, foldedQuery) {
@@ -164,12 +177,12 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
         }
     }
 
-    LaunchedEffect(matchIndices) {
+    LaunchedEffect(matchIndices, transcriptOffset) {
         if (matchIndices.isEmpty()) {
             matchCursor = 0
         } else {
             matchCursor = matchCursor.coerceIn(0, matchIndices.lastIndex)
-            listState.animateScrollToItem(matchIndices[matchCursor])
+            listState.animateScrollToItem(matchIndices[matchCursor] + transcriptOffset)
         }
     }
 
@@ -179,26 +192,28 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
     }
 
     // Pause auto-follow if the person scrolls away manually during playback.
-    LaunchedEffect(listState.isScrollInProgress) {
+    LaunchedEffect(listState.isScrollInProgress, transcriptOffset) {
         if (tab == TRANSCRIPT && listState.isScrollInProgress && player.playing && activeIndex >= 0) {
-            val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == activeIndex }
+            val targetItem = activeIndex + transcriptOffset
+            val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == targetItem }
             if (!visible) autoFollow = false
         }
     }
 
-    LaunchedEffect(activeIndex, player.playing, autoFollow, tab) {
+    LaunchedEffect(activeIndex, player.playing, autoFollow, tab, transcriptOffset) {
         if (tab == TRANSCRIPT && player.playing && autoFollow && activeIndex >= 0) {
-            val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == activeIndex }
-            if (!visible) listState.animateScrollToItem(activeIndex)
+            val targetItem = activeIndex + transcriptOffset
+            val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == targetItem }
+            if (!visible) listState.animateScrollToItem(targetItem)
         }
     }
 
     // Arriving from a citation or search result: show that paragraph and play it.
-    LaunchedEffect(segments?.isNotEmpty(), finished) {
+    LaunchedEffect(segments?.isNotEmpty(), finished, transcriptOffset) {
         val target = segments?.indexOfFirst { it.idx == openAt } ?: -1
         if (!jumped && target >= 0 && finished) {
             jumped = true
-            listState.scrollToItem(target)
+            listState.scrollToItem(target + transcriptOffset)
             player.playFrom(segments!![target].startMs)
         }
     }
@@ -213,7 +228,7 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
         if (target < 0) return
         tab = TRANSCRIPT
         autoFollow = true
-        scope.launch { listState.scrollToItem(target) }
+        scope.launch { listState.scrollToItem(target + transcriptOffset) }
         player.playFrom(segmentList[target].startMs)
     }
     val cite = { ref: SourceRef ->
@@ -327,20 +342,20 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
                     onPrev = {
                         if (matchIndices.isNotEmpty()) {
                             matchCursor = (matchCursor - 1 + matchIndices.size) % matchIndices.size
-                            scope.launch { listState.animateScrollToItem(matchIndices[matchCursor]) }
+                            scope.launch { listState.animateScrollToItem(matchIndices[matchCursor] + transcriptOffset) }
                         }
                     },
                     onNext = {
                         if (matchIndices.isNotEmpty()) {
                             matchCursor = (matchCursor + 1) % matchIndices.size
-                            scope.launch { listState.animateScrollToItem(matchIndices[matchCursor]) }
+                            scope.launch { listState.animateScrollToItem(matchIndices[matchCursor] + transcriptOffset) }
                         }
                     },
                 )
             }
 
             when (recording.status) {
-                RecordingStatus.DONE -> when (tab) {
+                RecordingStatus.DONE -> TabContent(tab, Modifier.weight(1f), position = { it }) { page -> when (page) {
                     SUMMARY -> SummaryTab(recording, status, nav, cite)
                     CHAT -> ChatTab(
                         recording.notebookId, SourceChoice(setOf(id), emptySet()), status, nav,
@@ -355,9 +370,20 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
                         LazyColumn(
                             Modifier.fillMaxSize(), state = listState,
                             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 56.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            items(segmentList, key = { it.idx }) { s ->
+                            // Inline Explained callout cards right at the top of the Transcript tab (Mockup Screen 3)
+                            items(inlineExplained, key = { "explained-${it.id}" }) { mark ->
+                                Box(Modifier.padding(bottom = 10.dp)) {
+                                    LostMoment(
+                                        mark = mark,
+                                        durationMs = recording.durationMs,
+                                        labels = explainedLabels.orEmpty(),
+                                        onPlay = { player.playFrom(it) },
+                                        onCite = cite,
+                                    ) { writer.write { setResolved(mark.id, true) } }
+                                }
+                            }
+                            itemsIndexed(segmentList, key = { _, s -> s.idx }) { index, s ->
                                 val current = player.positionMs >= s.startMs && player.positionMs < s.endMs && player.positionMs > 0
                                 val activeWordRange = if (current) WordIndex.wordRangeAt(s.words, s.text, player.positionMs) else null
                                 SegmentRow(
@@ -366,6 +392,8 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
                                     lost = s.idx in lostAt,
                                     names = names.orEmpty(),
                                     current = current,
+                                    isFirst = index == 0,
+                                    isLast = index == segmentList.lastIndex,
                                     showTimestamp = showTimestamps,
                                     activeWordRange = activeWordRange,
                                     searchQuery = foldedQuery,
@@ -382,17 +410,17 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
                         if (player.playing && activeIndex >= 0 && !autoFollow) {
                             Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)) {
                                 CircleAction(
-                                    if (activeIndex < listState.firstVisibleItemIndex) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down,
+                                    if (activeIndex + transcriptOffset < listState.firstVisibleItemIndex) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down,
                                     "Follow audio", 48.dp,
                                     container = MaterialTheme.colorScheme.primary, content = MaterialTheme.colorScheme.onPrimary,
                                 ) {
                                     autoFollow = true
-                                    scope.launch { listState.animateScrollToItem(activeIndex) }
+                                    scope.launch { listState.animateScrollToItem(activeIndex + transcriptOffset) }
                                 }
                             }
                         }
                     }
-                }
+                } }
                 RecordingStatus.TRANSCRIBING -> StatusMessageCard(
                     title = "Transcribing…",
                     text = "Runs in the background.",
@@ -625,6 +653,8 @@ private fun SegmentRow(
     lost: Boolean,
     names: Map<String, String>,
     current: Boolean,
+    isFirst: Boolean,
+    isLast: Boolean,
     showTimestamp: Boolean,
     activeWordRange: IntRange?,
     searchQuery: String,
@@ -673,73 +703,101 @@ private fun SegmentRow(
     }
 
     val colors = MaterialTheme.colorScheme
+    val rowShape = RoundedCornerShape(
+        topStart = if (isFirst) 16.dp else 0.dp,
+        topEnd = if (isFirst) 16.dp else 0.dp,
+        bottomStart = if (isLast) 16.dp else 0.dp,
+        bottomEnd = if (isLast) 16.dp else 0.dp,
+    )
+    val accentColor = colors.primary
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = if (current) colors.primaryContainer.copy(alpha = 0.55f) else colors.surfaceContainerLowest,
-        border = if (current) BorderStroke(1.dp, colors.primary.copy(alpha = 0.3f)) else null,
+        shape = rowShape,
+        color = if (current) colors.primaryContainer.copy(alpha = 0.45f) else colors.surfaceContainerLowest,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            val sp = segment.speaker
-            if (sp != null) SpeakerBadge(sp, names, Modifier.clickableRow(onSpeaker).clearAndSetSemantics {})
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (sp != null || showTimestamp || lost) Row(
-                    Modifier.fillMaxWidth().heightIn(min = 26.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (sp != null) Text(
-                        speakerLabel(sp, names),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = speakerColors(sp).second,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false).clickable(onClickLabel = "Name this speaker", onClick = onSpeaker),
-                    ) else {
-                        Spacer(Modifier.weight(1f))
-                    }
-                    if (lost) Icon(
-                        painterResource(R.drawable.ic_lost), contentDescription = "You were lost here",
-                        modifier = Modifier.size(16.dp), tint = colors.primary,
-                    )
-                    if (showTimestamp) Text(
-                        formatTime(segment.startMs),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = MonoFont,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = colors.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    annotated,
-                    Modifier.fillMaxWidth().pointerInput(segment) {
-                        detectTapGestures(
-                            onLongPress = { actions() },
-                            onTap = { position ->
-                                val offset = layout?.getOffsetForPosition(position) ?: 0
-                                play(WordIndex.startMsAt(segment.words, offset) ?: segment.startMs)
-                            },
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    if (current) {
+                        drawRect(
+                            color = accentColor,
+                            topLeft = Offset.Zero,
+                            size = Size(3.5.dp.toPx(), size.height),
                         )
-                    }.semantics {
-                        // Screen readers can't tap a word or hold a finger down.
-                        onClick("Play from here") {
-                            play(segment.startMs)
-                            true
+                    }
+                },
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                val sp = segment.speaker
+                if (sp != null) SpeakerBadge(sp, names, Modifier.clickableRow(onSpeaker).clearAndSetSemantics {})
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (sp != null || showTimestamp || lost) Row(
+                        Modifier.fillMaxWidth().heightIn(min = 24.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (sp != null) Text(
+                            speakerLabel(sp, names),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = speakerColors(sp).second,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false).clickable(onClickLabel = "Name this speaker", onClick = onSpeaker),
+                        ) else {
+                            Spacer(Modifier.weight(1f))
                         }
-                        onLongClick("Show options") {
-                            actions()
-                            true
-                        }
-                    },
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = colors.onSurface,
-                    onTextLayout = { layout = it },
+                        if (lost) Icon(
+                            painterResource(R.drawable.ic_lost), contentDescription = "You were lost here",
+                            modifier = Modifier.size(16.dp), tint = colors.primary,
+                        )
+                        if (showTimestamp) Text(
+                            formatTime(segment.startMs),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = MonoFont,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = if (current) colors.primary else colors.onSurfaceVariant,
+                            fontWeight = if (current) FontWeight.SemiBold else FontWeight.Medium,
+                        )
+                    }
+                    Text(
+                        annotated,
+                        Modifier.fillMaxWidth().pointerInput(segment) {
+                            detectTapGestures(
+                                onLongPress = { actions() },
+                                onTap = { position ->
+                                    val offset = layout?.getOffsetForPosition(position) ?: 0
+                                    play(WordIndex.startMsAt(segment.words, offset) ?: segment.startMs)
+                                },
+                            )
+                        }.semantics {
+                            // Screen readers can't tap a word or hold a finger down.
+                            onClick("Play from here") {
+                                play(segment.startMs)
+                                true
+                            }
+                            onLongClick("Show options") {
+                                actions()
+                                true
+                            }
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.onSurface,
+                        onTextLayout = { layout = it },
+                    )
+                    annotation?.comment?.takeIf { it.isNotBlank() }?.let { CommentLine(it) }
+                }
+            }
+            if (!isLast) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = if (segment.speaker != null) 56.dp else 16.dp),
+                    thickness = 0.5.dp,
+                    color = colors.outlineVariant,
                 )
-                annotation?.comment?.takeIf { it.isNotBlank() }?.let { CommentLine(it) }
             }
         }
     }
