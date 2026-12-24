@@ -181,7 +181,7 @@ class DriveBackup(private val drive: DriveClient, private val install: String, p
     /** [removed] are names of sound files the person deleted for good. [progress] can throw to stop. */
     fun backUp(data: File, summary: BackupSummary, audioDir: File, removed: Set<String>, progress: (String) -> Unit) {
         progress("Preparing…")
-        val folder = drive.findFolder() ?: drive.createFolder("Nest Notebook")
+        val folder = drive.findFolder() ?: drive.createFolder("Notewren")
         val there = drive.filesIn(folder)
         val old = there.filter { isData(it) && it.props["install"] == install }.maxByOrNull { it.modified }
         // If this phone lost everything, keep its last good backup next to the new one.

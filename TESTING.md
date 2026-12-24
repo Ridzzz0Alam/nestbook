@@ -1,24 +1,15 @@
-# Testing Nest Notebook
+# Testing Notewren
 
-This project was written on a computer without the Android SDK. **It has never been built into an app or run on a phone.** Expect to fix a few things on the first build.
+## What the unit tests cover
 
-## What was checked
+`./gradlew test` runs 49 tests, without a phone or any API key:
 
-| Check | Result |
-|---|---|
-| 25 unit tests for the `core` folder: requests to all provider types, errors, lost connections, transcript splitting, citations, search terms, audio parsing | Pass |
-| A generated 90-minute AAC file, whole and cut off partway | Read correctly |
-| Database creation, search in Hungarian, German, Bangla and Arabic, and clean-up on delete, on desktop SQLite | Pass |
-| Type check of all Android code against hand-written stand-ins for the Android libraries | Pass |
+- requests to all provider types, error messages and lost connections
+- transcript splitting, citations, search terms, task lists and audio parsing
+- the database, its upgrades, and backup and restore
+- colour contrast in the light and dark themes
 
-The type check finds typos and wrong types. It can't find mistakes about how Android behaves, or places where the stand-ins differ from the real libraries.
-
-## What was not checked
-
-- The Gradle build and the library versions
-- Every screen: layout, scrolling, keyboard, dark mode
-- Recording, playback, notifications and permissions
-- Any real provider. The requests follow the public documentation, but no real key was used
+They don't cover the screens, recording, playback, notifications, permissions or any real provider. The tests below are for those.
 
 ---
 
@@ -31,7 +22,7 @@ Go in order. Tests marked **costs money** use your API credit.
 | # | Do this | Expected | OK? |
 |---|---|---|---|
 | A1 | Open in Android Studio and let Gradle sync | Sync finishes without errors | |
-| A2 | Run `./gradlew test` (Windows: `gradlew test`) | 25 tests pass | |
+| A2 | Run `./gradlew test` (Windows: `gradlew test`) | 49 tests pass | |
 | A3 | Press Run | The app opens on "No notebooks yet" | |
 
 ### B. Notebooks and recording (no keys needed)
@@ -75,7 +66,7 @@ Start with a one-minute recording.
 | D6 | Hold a paragraph and correct it | The correction stays after restarting the app | |
 | D7 | Turn on flight mode, press Transcribe, turn it off after a minute | It starts by itself | |
 | D8 | Transcribe the 90-minute recording and leave the app | It finishes, and scrolling the transcript is smooth | |
-| D9 | Add technical terms in the notebook settings and transcribe again | The terms are spelled better. The estimate is 20% higher | |
+| D9 | Add technical terms in the notebook settings and transcribe again | The terms are spelled better. The estimate is 25% higher | |
 | D10 | Try each language you need: Hungarian, English, German, Spanish, Bangla, Arabic | Note the quality of each. Arabic should read from right to left | |
 
 ### E. AI notes and chat (**costs money**: depends on the model)
@@ -103,6 +94,15 @@ Start with a one-minute recording.
 | F4 | Delete a recording, a note and a notebook | They are gone after a restart too | |
 | F5 | Use dark mode, and the largest font size | Everything is readable and nothing is cut off | |
 | F6 | Restart the phone | Notebooks and keys are still there | |
+
+### G. New in 0.1.1
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| G1 | Install over 0.1.0 | The app is called Notewren. All notebooks, recordings and keys are still there | |
+| G2 | With backup already on, press Back up now | It uses the old "Nest Notebook" folder in Drive and makes no second one | |
+| G3 | Make a recording. Then make the next one fail to start, for example with almost no free space | A message explains it. Nothing new is in the list or the trash, and the first recording is untouched | |
+| G4 | Choose more recordings than fit in one request, then create a note, and find tasks | Both say the sources are too long, and no request is sent. Chat still works | |
 
 ## If something fails
 

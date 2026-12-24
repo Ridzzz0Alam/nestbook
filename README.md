@@ -1,6 +1,6 @@
-# Nest Notebook
+# Notewren
 
-An Android app by Binary Nest that records lectures and meetings, transcribes them with ElevenLabs Scribe, and answers questions about them with the AI provider of your choice. Version 0.1.0.
+An Android app by Binary Nest that records lectures and meetings, transcribes them with ElevenLabs Scribe, and answers questions about them with the AI provider of your choice. Version 0.1.1.
 
 <p align="center">
   <img src="docs/nest-demo.gif" width="300" alt="A tour of the app: the home screen, a lecture's AI summary and tasks, a chat answer that jumps to its place in the transcript, search, and the task list">
@@ -46,7 +46,7 @@ Live transcript while recording, flashcards, PDF and slide import, a different A
 
 ## Good to know
 
-- **Backup is off until you sign in.** Settings → Google Drive backup copies recordings, transcripts, notes, tasks and chats to a "Nest Notebook" folder in your own Drive. Without it, uninstalling the app deletes everything. API keys are never in the backup.
+- **Backup is off until you sign in.** Settings → Google Drive backup copies recordings, transcripts, notes, tasks and chats to a "Notewren" folder in your own Drive. If you backed up before version 0.1.1, that folder keeps its old name, "Nest Notebook". Without it, uninstalling the app deletes everything. API keys are never in the backup.
 - **Building it yourself?** Google sign-in only works for an app it knows. Make a Google Cloud project, turn on the Drive API and add an Android OAuth client with your package name and signing fingerprint (SHA-1). The app asks only for `drive.file`: the files it made itself.
 - Phone and video calls can't be recorded; Android gives other apps silence during a call.
 - Citations are checked against the transcript. If the AI points at something that doesn't exist, the app shows "(source not found)". A citation that exists can still be the wrong one, so check what matters.

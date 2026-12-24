@@ -49,7 +49,7 @@ object DriveAuth {
     private fun answer(result: AuthorizationResult): Answer {
         result.pendingIntent?.takeIf { result.hasResolution() }?.let { return Answer.Ask(it) }
         val token = result.accessToken
-        check(token != null && SCOPE in result.grantedScopes) { "Nest needs your permission to save files in Google Drive." }
+        check(token != null && SCOPE in result.grantedScopes) { "Notewren needs your permission to save files in Google Drive." }
         return Answer.Token(token)
     }
 
@@ -64,7 +64,7 @@ object DriveAuth {
     private fun readable(e: ApiException): Exception = when (e.statusCode) {
         CommonStatusCodes.CANCELED -> IllegalStateException("Sign-in was cancelled.")
         CommonStatusCodes.NETWORK_ERROR, CommonStatusCodes.TIMEOUT -> IOException(e)
-        CommonStatusCodes.DEVELOPER_ERROR -> IllegalStateException("Google doesn't recognise this version of Nest yet. A change there can take a few hours.")
+        CommonStatusCodes.DEVELOPER_ERROR -> IllegalStateException("Google doesn't recognise this version of Notewren yet. A change there can take a few hours.")
         else -> IllegalStateException("Google sign-in didn't work (${CommonStatusCodes.getStatusCodeString(e.statusCode)}).")
     }
 }

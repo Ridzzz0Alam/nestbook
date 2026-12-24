@@ -191,6 +191,12 @@ class Repository(context: Context) {
 
     fun deleteRecording(id: Long) = update("recordings", id, "deleted_at" to System.currentTimeMillis())
 
+    /** Removes a recording that never started, without a stop in the trash. The caller deletes the sound file. */
+    fun discardRecording(id: Long) {
+        db.delete("recordings", "id = ?", arrayOf(id.toString()))
+        changed()
+    }
+
     private fun deleteRecordingForever(id: Long) {
         val path = recording(id)?.filePath
         db.delete("recordings", "id = ?", arrayOf(id.toString()))

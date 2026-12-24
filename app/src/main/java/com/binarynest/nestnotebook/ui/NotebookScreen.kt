@@ -739,7 +739,7 @@ fun ChatTab(
                             )
                         }
                         Column(Modifier.weight(1f).padding(top = 5.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(if (m.fromUser) "You" else "Nest AI", style = MaterialTheme.typography.titleSmall)
+                            Text(if (m.fromUser) "You" else "Notewren AI", style = MaterialTheme.typography.titleSmall)
                             SelectionContainer {
                                 if (m.fromUser) Text(m.content, style = MaterialTheme.typography.bodyLarge)
                                 else MarkdownText(m.content, labels.orEmpty(), onCite)
@@ -790,7 +790,7 @@ fun ChatTab(
                         value = question,
                         onValueChange = { question = it },
                         modifier = Modifier.weight(1f),
-                        placeholder = { Text("Ask Nest…") },
+                        placeholder = { Text("Ask Notewren…") },
                         leadingIcon = {
                             Icon(
                                 painterResource(R.drawable.ic_sparkles), contentDescription = null,

@@ -114,6 +114,20 @@ class ConnectorsTest {
         }
     }
 
+    @Test fun emptyElevenLabsBalanceIsNotCalledABadKey() {
+        val expected = "Your ElevenLabs credit is used up. Add credit on their site, then try again."
+        for (status in listOf(400, 401)) {
+            assertEquals(expected, Http.describeError(status, """{"detail":{"status":"quota_exceeded","message":"0 credits remaining"}}"""))
+        }
+        assertEquals(expected, Http.describeError(401, """{"detail":{"type":"invalid_request","code":"quota_exceeded","message":"x"}}"""))
+        assertEquals(
+            "The API key was refused (401): Invalid API key",
+            Http.describeError(401, """{"detail":{"status":"invalid_api_key","message":"Invalid API key"}}"""),
+        )
+        // Other providers must not be reported as ElevenLabs.
+        assertEquals("Rate limit or quota reached (429): x", Http.describeError(429, """{"error":{"code":"quota_exceeded","message":"x"}}"""))
+    }
+
     @Test fun redirectsAreNotFollowedWithTheKey() {
         FakeServer(answer = "{}").use { other ->
             FakeServer(302, "", "Location: ${other.url}/\r\n").use { server ->

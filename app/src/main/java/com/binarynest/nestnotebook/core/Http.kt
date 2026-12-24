@@ -132,6 +132,7 @@ object Http {
     }
 
     internal fun describeError(status: Int, body: String): String {
+        if (isScribeQuota(body)) return "Your ElevenLabs credit is used up. Add credit on their site, then try again."
         val reason = when (status) {
             401 -> "The API key was refused"
             403 -> "The provider refused access. Check what the key is allowed to do"
@@ -146,6 +147,12 @@ object Http {
         val detail = runCatching { findMessage(parseJson(body).takeIf { it !is JsonPrimitive }) }.getOrNull()?.trim()?.take(300)
         return if (detail.isNullOrEmpty()) "$reason ($status)." else "$reason ($status): $detail"
     }
+
+    /** ElevenLabs reports an empty balance as a 400 or 401, which would otherwise read as a bad key. */
+    private fun isScribeQuota(body: String): Boolean = runCatching {
+        val detail = parseJson(body).obj()?.get("detail").obj()
+        detail?.get("status").str() == "quota_exceeded" || detail?.get("code").str() == "quota_exceeded"
+    }.getOrDefault(false)
 
     private fun findMessage(e: JsonElement?): String? = when (e) {
         is JsonPrimitive -> e.contentOrNull

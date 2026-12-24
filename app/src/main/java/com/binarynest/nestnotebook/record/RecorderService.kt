@@ -101,6 +101,8 @@ class RecorderService : Service() {
 
     private fun begin(notebook: Long) {
         starting = true
+        // A failed start must never touch the recording before it.
+        recordingId = 0
         notebookId = notebook
         scope.launch {
             nest.recovery.join()
@@ -123,7 +125,7 @@ class RecorderService : Service() {
                 recorder = null
                 starting = false
                 withContext(Dispatchers.IO) {
-                    if (recordingId != 0L) repository.deleteRecording(recordingId)
+                    if (recordingId != 0L) repository.discardRecording(recordingId)
                     file.delete()
                 }
                 fail((e as? StartProblem)?.message ?: "The microphone couldn't be started.")

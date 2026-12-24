@@ -43,7 +43,7 @@ private val pages = listOf(
     ),
     TourPage(
         R.drawable.ic_mic, "Record, or bring your own audio",
-        "Recording goes on with the screen off. You can also share a sound file to Nest Notebook from another app.",
+        "Recording goes on with the screen off. You can also share a sound file to Notewren from another app.",
     ),
     TourPage(
         R.drawable.ic_sparkles, "Transcripts, notes and answers",

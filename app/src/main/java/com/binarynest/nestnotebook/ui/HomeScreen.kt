@@ -131,7 +131,7 @@ fun HomeScreen(nav: Navigator) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopBar(if (showNotebooks) "Notebooks" else "Nest Notebook", onBack = null) {
+            TopBar(if (showNotebooks) "Notebooks" else "Notewren", onBack = null) {
                 Row(Modifier.padding(end = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     RoundAction(R.drawable.ic_search, "Search") { nav.search() }
                     Box {

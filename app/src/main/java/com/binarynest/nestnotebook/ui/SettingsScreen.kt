@@ -155,7 +155,7 @@ private fun WorkspaceHeader(email: String?, subtitle: String, onClick: () -> Uni
             }
         }
         Text(
-            email ?: "Nest Notebook",
+            email ?: "Notewren",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
         )

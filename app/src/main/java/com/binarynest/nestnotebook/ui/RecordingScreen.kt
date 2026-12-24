@@ -945,8 +945,8 @@ fun TranscribeSheet(recording: Recording, onDismiss: () -> Unit) {
     var speakers by rememberSaveable { mutableStateOf(true) }
     val cleanTerms = Keyterms.clean(notebook?.firstOrNull()?.keyterms.orEmpty())
     val withTerms = cleanTerms.isNotEmpty()
-    // ElevenLabs' list price in December 2026: $0.20 an hour, and 20% more with custom terms.
-    val cost = recording.durationMs / 3_600_000.0 * 0.20 * (if (withTerms) 1.2 else 1.0)
+    // ElevenLabs' list price in December 2026: $0.20 an hour, and 25% more with custom terms.
+    val cost = recording.durationMs / 3_600_000.0 * 0.20 * (if (withTerms) 1.25 else 1.0)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,

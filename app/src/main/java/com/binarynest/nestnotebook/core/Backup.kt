@@ -106,7 +106,7 @@ object Backup {
                         val format = (o["nest"] as? JsonPrimitive)?.longOrNull ?: throw IllegalArgumentException("No header")
                         val schema = (o["schema"] as? JsonPrimitive)?.longOrNull ?: 0
                         if (format > FORMAT || schema > Schema.VERSION) {
-                            throw BackupUnreadableException("This backup was made with a newer version of Nest. Update the app first.")
+                            throw BackupUnreadableException("This backup was made with a newer version of Notewren. Update the app first.")
                         }
                         return@forEachIndexed
                     }

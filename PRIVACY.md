@@ -1,8 +1,8 @@
-# Nest Notebook: Privacy Policy
+# Notewren: Privacy Policy
 
 *Last updated: 23 December 2026*
 
-Nest Notebook is an Android app that records lectures and meetings, turns them into text, and helps you study from them. It is made by an independent developer ("Ridzzz0Alam" on GitHub).
+Notewren is an Android app that records lectures and meetings, turns them into text, and helps you study from them. It is made by an independent developer ("Ridzzz0Alam" on GitHub).
 
 **In short:** your recordings and notes stay on your phone unless you use a feature that sends them somewhere. The developer has no server and never receives your content. The app has no ads or analytics.
 
@@ -40,7 +40,7 @@ These companies handle the data under their own terms and privacy policies.
 ## Deleting your data
 
 - **On the phone:** deleted items go to the app's trash. By default they are removed for good after 30 days, or sooner if you empty the trash. Uninstalling the app removes everything it stored on the phone.
-- **In Google Drive:** when you delete a recording for good, the next backup normally moves its audio file to Drive's trash. Drive may keep earlier versions of the backed-up text for a time. Turning off backup leaves existing copies in place; you can delete the "Nest Notebook" folder yourself.
+- **In Google Drive:** when you delete a recording for good, the next backup normally moves its audio file to Drive's trash. Drive may keep earlier versions of the backed-up text for a time. Turning off backup leaves existing copies in place; you can delete the "Notewren" folder ("Nest Notebook" if you backed up before version 0.1.1) yourself.
 - **Google access:** you can remove it at any time in your [Google Account settings](https://myaccount.google.com/connections).
 - **ElevenLabs and AI providers:** use your account with them to delete what they hold.
 

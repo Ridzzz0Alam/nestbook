@@ -128,7 +128,7 @@ fun BackupPage(nav: Navigator) {
         if (state.email == null) {
             DetailBlock(
                 "Keep a copy in your Google Drive",
-                "New recordings, transcripts, notes, tasks and chats are copied to a \"Nest Notebook\" folder in your Drive by themselves. " +
+                "New recordings, transcripts, notes, tasks and chats are copied to a \"Notewren\" folder in your Drive by themselves. " +
                     "If you lose this phone, sign in on a new one to get them back.",
             ) {
                 NestPrimaryButton(onClick = ::signIn, enabled = busy == null, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -137,7 +137,7 @@ fun BackupPage(nav: Navigator) {
                 BackupMessages(busy, error)
             }
             NoteBand(
-                "Nest can only open files it put in your Drive itself, nothing else there. The copies are stored by Google and use your " +
+                "Notewren can only open files it put in your Drive itself, nothing else there. The copies are stored by Google and use your " +
                     "Google storage. Your API keys are never included.",
             )
             return@SettingsList

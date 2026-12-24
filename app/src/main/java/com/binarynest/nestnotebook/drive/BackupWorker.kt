@@ -85,7 +85,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     later("Google didn't accept the sign-in. Try signing in again.")
                 }
                 e.full -> failed("Your Google storage is full. Make room in Google Drive, or your new recordings won't be backed up.")
-                e.temporary -> later("Google Drive is busy. Nest will try again.")
+                e.temporary -> later("Google Drive is busy. Notewren will try again.")
                 else -> failed("Google Drive refused: ${e.message}")
             }
         } catch (e: BackupUnreadableException) {
