@@ -130,6 +130,7 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
     val names by rememberQuery(id) { speakerNames(id) }
     val marks by rememberQuery(id) { annotations(id) }
     val lost by rememberQuery(id) { marks(id) }
+    val notebooks by rememberQuery(id) { listOfNotNull(recording(id)?.let { notebook(it.notebookId) }) }
     val statuses by context.nest.aiJobs.status.collectAsStateWithLifecycle()
     val recording = found?.firstOrNull()
     val finished = recording != null && recording.status != RecordingStatus.RECORDING && recording.status != RecordingStatus.BROKEN
@@ -140,6 +141,8 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
     var dialog by rememberSaveable { mutableStateOf<RecordingDialog?>(null) }
     var speakerToName by rememberSaveable { mutableStateOf<String?>(null) }
     var segmentToEdit by rememberSaveable { mutableStateOf<Int?>(null) }
+    /** The paragraph that was just corrected, with its text before and after. */
+    var corrected by rememberSaveable { mutableStateOf<Triple<Int, String, String>?>(null) }
     var actionSegmentIdx by rememberSaveable { mutableStateOf<Int?>(null) }
     var commentSegmentIdx by rememberSaveable { mutableStateOf<Int?>(null) }
     var jumped by rememberSaveable { mutableStateOf(false) }
@@ -515,9 +518,16 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
     segmentToEdit?.let { idx ->
         segments?.firstOrNull { it.idx == idx }?.let { s ->
             TextDialog("Correct the text", s.text, multiline = true, onDismiss = { segmentToEdit = null }) {
-                writer.write { editSegment(id, idx, it) }
+                if (it != s.text) {
+                    writer.write { editSegment(id, idx, it) }
+                    corrected = Triple(idx, s.text, it)
+                }
             }
         }
+    }
+    corrected?.let { (idx, old, new) ->
+        val notebook = notebooks?.firstOrNull()
+        if (notebook != null && segments != null) AfterCorrection(notebook, id, segmentList, idx, old, new) { corrected = null }
     }
 }
 

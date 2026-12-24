@@ -1,6 +1,6 @@
 # Notewren
 
-An Android app by Binary Nest that records lectures and meetings, transcribes them with ElevenLabs Scribe, and answers questions about them with the AI provider of your choice. Version 0.3.0.
+An Android app by Binary Nest that records lectures and meetings, transcribes them with ElevenLabs Scribe, and answers questions about them with the AI provider of your choice. Version 0.4.0.
 
 <p align="center">
   <img src="docs/nest-demo.gif" width="300" alt="A tour of the app: the home screen, a lecture's AI summary and tasks, a chat answer that jumps to its place in the transcript, search, and the task list">
@@ -31,6 +31,7 @@ Set a spending limit with each provider if they offer one. The app has its own m
 - Import of existing sound files, also by sharing them from another app
 - Playback from 0.75× to 2×, with adjustable skip buttons, that continues where you stopped
 - Transcripts with speakers. Tap a word to hear it, tap a speaker to name them, hold a paragraph to correct it
+- Vocabulary that learns: correct a misheard name once, and the app offers to fix it elsewhere in the recording and to add it to the notebook's terms for the next lecture
 - AI notes: summary, key terms, exam questions, decisions and tasks
 - Chat with a notebook, using only the sources you choose, with links to the moment in the recording
 - A cost counter with a monthly limit: anything that would go over it asks first. It also keeps count of prepaid ElevenLabs credit

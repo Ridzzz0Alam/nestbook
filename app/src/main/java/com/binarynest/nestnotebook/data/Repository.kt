@@ -17,6 +17,7 @@ import com.binarynest.nestnotebook.core.HomeRecording
 import com.binarynest.nestnotebook.core.HomeTask
 import com.binarynest.nestnotebook.core.Mark
 import com.binarynest.nestnotebook.core.MarkdownLite
+import com.binarynest.nestnotebook.core.MistakePlace
 import com.binarynest.nestnotebook.core.Note
 import com.binarynest.nestnotebook.core.Notebook
 import com.binarynest.nestnotebook.core.Recording
@@ -37,6 +38,7 @@ import com.binarynest.nestnotebook.core.TrashKind
 import com.binarynest.nestnotebook.core.UsageKind
 import com.binarynest.nestnotebook.core.UsageRow
 import com.binarynest.nestnotebook.core.UsageStore
+import com.binarynest.nestnotebook.core.Vocabulary
 import com.binarynest.nestnotebook.core.formatTime
 import com.binarynest.nestnotebook.core.paragraphAt
 import java.io.File
@@ -190,6 +192,13 @@ class Repository(context: Context) {
     fun updateNotebook(id: Long, name: String, language: String, keyterms: String, instructions: String) =
         update("notebooks", id, "name" to name, "language" to language, "keyterms" to keyterms, "instructions" to instructions)
 
+    /** Adds a line to the terms sent along with a transcription, unless it is there already. */
+    fun addKeyterm(notebookId: Long, term: String) {
+        val old = notebook(notebookId)?.keyterms ?: return
+        val new = Vocabulary.add(old, term)
+        if (new != old) update("notebooks", notebookId, "keyterms" to new)
+    }
+
     fun moveNotebook(id: Long, folderId: Long?) = update("notebooks", id, "folder_id" to folderId)
 
     fun deleteNotebook(id: Long) = update("notebooks", id, "deleted_at" to System.currentTimeMillis())
@@ -331,6 +340,14 @@ class Repository(context: Context) {
             "recording_id = ? AND idx = ?", arrayOf(recordingId.toString(), idx.toString()),
         )
         changed()
+    }
+
+    /** Leaves out paragraphs that changed since the places were found. */
+    fun correctPlaces(recordingId: Long, places: List<MistakePlace>) {
+        val now = segments(recordingId).associate { it.idx to it.text }
+        for ((idx, inParagraph) in places.groupBy { it.segmentIdx }) {
+            if (now[idx] == inParagraph.first().text) editSegment(recordingId, idx, Vocabulary.apply(inParagraph))
+        }
     }
 
     fun speakerNames(recordingId: Long): Map<String, String> =

@@ -18,7 +18,7 @@ Notewren is an Android app that records lectures and meetings, turns them into t
 
 ## What is sent, and when
 
-**Transcription (ElevenLabs).** When you ask for a transcript, the audio file, the notebook's language and any custom terms are sent to ElevenLabs, using your own API key.
+**Transcription (ElevenLabs).** When you ask for a transcript, the audio file, the notebook's language and any custom terms (those you type, and those you add after a correction) are sent to ElevenLabs, using your own API key.
 
 **AI notes, chat and tasks (the provider you choose).** When you use these features, the app sends your request, text from the transcripts and notes you selected, speaker names, the notebook's name and instructions, and recent chat messages. They go to the provider you set up: OpenRouter, Anthropic, OpenAI, Google Gemini, Ollama Cloud, DeepSeek or another address you enter.
 

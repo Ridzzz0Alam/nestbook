@@ -1018,7 +1018,7 @@ private fun EditNotebookSheet(notebook: Notebook, onDismiss: () -> Unit) {
             OutlinedTextField(
                 keyterms, { keyterms = it }, Modifier.fillMaxWidth(),
                 label = { Text("Names and technical terms") },
-                supportingText = { Text("One per line. Helps with spelling. ElevenLabs charges extra when this is used.") },
+                supportingText = { Text("One per line. Helps with spelling. ElevenLabs charges ${termsPrice()} more per hour when this is used.") },
                 maxLines = 5,
                 shape = RoundedCornerShape(14.dp),
             )

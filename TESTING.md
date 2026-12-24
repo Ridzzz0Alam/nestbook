@@ -2,12 +2,13 @@
 
 ## What the unit tests cover
 
-`./gradlew test` runs 82 tests, without a phone or any API key:
+`./gradlew test` runs 93 tests, without a phone or any API key:
 
 - requests to all provider types, error messages and lost connections
 - transcript splitting, citations, search terms, task lists and audio parsing
 - prices, the monthly limit and the ElevenLabs credit
 - the passages, request and answer for moments marked with "I'm lost"
+- the terms learned from corrections
 - the database, its upgrades, and backup and restore
 - colour contrast in the light and dark themes
 
@@ -24,7 +25,7 @@ Go in order. Tests marked **costs money** use your API credit.
 | # | Do this | Expected | OK? |
 |---|---|---|---|
 | A1 | Open in Android Studio and let Gradle sync | Sync finishes without errors | |
-| A2 | Run `./gradlew test` (Windows: `gradlew test`) | 82 tests pass | |
+| A2 | Run `./gradlew test` (Windows: `gradlew test`) | 93 tests pass | |
 | A3 | Press Run | The app opens on "No notebooks yet" | |
 
 ### B. Notebooks and recording (no keys needed)
@@ -142,6 +143,19 @@ I1 to I6 are free. The others **cost money**. I8 needs a known price for your AI
 | I11 | Transcribe that recording again | The marks stay and are explained again, except those you understood | |
 | I12 | Set the limit to $0.01 and transcribe again, agreeing to go over once | The Marked tab says why nothing was explained, and Explain asks first | |
 | I13 | Export the transcript | It starts with the moments and their explanations | |
+
+### J. Vocabulary (new in 0.4.0)
+
+J1 to J5 are free. J6 **costs money**.
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| J1 | In a notebook without terms, hold a paragraph and correct one misheard name | It asks to add the name to the notebook's terms, and says what custom terms cost | |
+| J2 | Press Add, then look in the notebook's settings | The name is on its own line | |
+| J3 | Correct a word that is wrong in other paragraphs too | It lists the other places. Only the ones you leave ticked change | |
+| J4 | Correct the same word again in another recording of that notebook | It doesn't ask about the term again | |
+| J5 | Rewrite a whole paragraph, or change only a comma | It asks nothing | |
+| J6 | Transcribe the next lecture | The name is spelled right more often. The estimate includes custom terms | |
 
 ## If something fails
 
