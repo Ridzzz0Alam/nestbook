@@ -2,7 +2,7 @@
 
 ## What the unit tests cover
 
-`./gradlew test` runs 93 tests, without a phone or any API key:
+`./gradlew test` runs 95 tests, without a phone or any API key:
 
 - requests to all provider types, error messages and lost connections
 - transcript splitting, citations, search terms, task lists and audio parsing
@@ -25,7 +25,7 @@ Go in order. Tests marked **costs money** use your API credit.
 | # | Do this | Expected | OK? |
 |---|---|---|---|
 | A1 | Open in Android Studio and let Gradle sync | Sync finishes without errors | |
-| A2 | Run `./gradlew test` (Windows: `gradlew test`) | 93 tests pass | |
+| A2 | Run `./gradlew test` (Windows: `gradlew test`) | 95 tests pass | |
 | A3 | Press Run | The app opens on "No notebooks yet" | |
 
 ### B. Notebooks and recording (no keys needed)

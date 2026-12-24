@@ -51,6 +51,33 @@ class SpendingTest {
         assertEquals(9_000_000L, Prices.tokens(ProviderPreset.GEMINI, "models/gemini-3.8-flash", after)!!.cost(1_000_000, 1_000_000))
         assertEquals(500_000L, Prices.tokens(ProviderPreset.OPENROUTER, "google/gemini-2.5-flash-lite", after)!!.cost(1_000_000, 1_000_000))
         assertNull(Prices.tokens(ProviderPreset.OLLAMA, "gemini-3.8-flash", after))
+    }
+
+    @Test
+    fun ollamaPrices() {
+        fun price(model: String, time: String) = Prices.tokens(ProviderPreset.OLLAMA, model, java.time.Instant.parse(time).toEpochMilli())
+        val peak = TokenPrice(300_000, 1_200_000)
+        val offPeak = TokenPrice(150_000, 600_000)
+        // A Thursday.
+        assertEquals(offPeak, price("deepseek-v4.1-flash:1214", "2026-12-24T11:59:59Z"))
+        assertEquals(peak, price("deepseek-v4.1-flash:1214", "2026-12-24T12:00:00Z"))
+        assertEquals(peak, price("deepseek-v4.1-flash:1214", "2026-12-24T17:59:59Z"))
+        assertEquals(offPeak, price("deepseek-v4.1-flash:1214", "2026-12-24T18:00:00Z"))
+        // Saturday and Sunday.
+        assertEquals(offPeak, price("deepseek-v4.1-flash", "2026-12-26T14:00:00Z"))
+        assertEquals(offPeak, price("deepseek-v4.1-flash", "2026-12-27T14:00:00Z"))
+        for (tag in listOf("", ":cloud", ":1214-cloud", ":1017")) assertEquals(peak, price("deepseek-v4.1-flash$tag", "2026-12-24T14:00:00Z"))
+        // Other models cost the same all day.
+        assertEquals(TokenPrice(70_000, 300_000), price("gpt-oss:20b-cloud", "2026-12-26T14:00:00Z"))
+        assertEquals(TokenPrice(150_000, 600_000), price("gpt-oss:120b", "2026-12-24T14:00:00Z"))
+        assertNull(price("gpt-oss:latest", "2026-12-24T14:00:00Z"))
+        assertNull(price("deepseek-v4.2-flash", "2026-12-24T14:00:00Z"))
+        assertNull(Prices.tokens(ProviderPreset.DEEPSEEK, "deepseek-v4.1-flash", 0))
+    }
+
+    @Test
+    fun geminiPreviewHasNoPrice() {
+        val after = java.time.Instant.parse("2027-01-01T00:00:00Z").toEpochMilli()
         assertNull(Prices.tokens(ProviderPreset.GEMINI, "gemini-3.8-flash-preview", after))
         assertEquals(1L, TokenPrice(1, 1).cost(1, 0))
     }

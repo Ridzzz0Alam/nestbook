@@ -153,6 +153,9 @@ fun SpendingPage(nav: Navigator) {
                 }.toTypedArray(),
             )
             NoteBand("Without a price, requests still work, but they don't count toward the limit. You find it on your provider's site.")
+            if (models.any { Prices.hasOffPeak(provider, it) }) {
+                NoteBand("Ollama charges half for DeepSeek outside 12:00 to 18:00 UTC on weekdays, and the app follows that. A price you enter yourself is used at all hours.")
+            }
         }
 
         if (shown.recent.isNotEmpty()) {
