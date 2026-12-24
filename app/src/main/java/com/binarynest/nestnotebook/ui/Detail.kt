@@ -2,7 +2,6 @@ package com.binarynest.nestnotebook.ui
 
 import android.content.Context
 import android.text.format.DateUtils
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -13,12 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryScrollableTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -40,60 +36,49 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun BigTitle(title: String, modifier: Modifier = Modifier) = Text(
     title,
-    style = MaterialTheme.typography.headlineSmall,
+    style = MaterialTheme.typography.headlineMedium,
     fontWeight = FontWeight.Bold,
     maxLines = 3,
     overflow = TextOverflow.Ellipsis,
-    modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics { heading() },
+    modifier = modifier.fillMaxWidth().padding(horizontal = 18.dp).semantics { heading() },
 )
 
 /** Small facts with an icon, such as the date and the length. */
 @Composable
 fun MetaRow(vararg facts: Pair<Int, String>) = FlowRow(
-    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
+    horizontalArrangement = Arrangement.spacedBy(14.dp),
     verticalArrangement = Arrangement.spacedBy(4.dp),
 ) {
     facts.forEach { (icon, text) ->
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        val looksMono = text.any { it.isDigit() } && (text.contains(':') || text.contains('$'))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             Icon(
                 painterResource(icon), contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp),
             )
             Text(
-                text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                text,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = if (looksMono) MonoFont else InterFont,
+                    fontFeatureSettings = if (looksMono) "tnum" else null,
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
 
 @Composable
-fun DetailTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) = PrimaryScrollableTabRow(
-    selectedTabIndex = selected,
-    edgePadding = 8.dp,
-    minTabWidth = 72.dp,
-    containerColor = MaterialTheme.colorScheme.background,
-    contentColor = MaterialTheme.colorScheme.primary,
-    divider = { HorizontalDivider(thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant) },
-) {
-    labels.forEachIndexed { i, label ->
-        Tab(
-            selected = selected == i,
-            onClick = { onSelect(i) },
-            selectedContentColor = MaterialTheme.colorScheme.primary,
-            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            text = {
-                Text(
-                    label,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = if (selected == i) FontWeight.Bold else FontWeight.Medium,
-                    maxLines = 1,
-                )
-            },
-        )
-    }
-}
+fun DetailTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) =
+    IosSegmentedControl(
+        labels = labels,
+        selected = selected,
+        onSelect = onSelect,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
 
 fun dateAndTime(context: Context, time: Long): String = DateUtils.formatDateTime(
     context, time,
@@ -110,7 +95,7 @@ fun CircleAction(
     label: String,
     size: Dp = 52.dp,
     enabled: Boolean = true,
-    container: Color = MaterialTheme.colorScheme.surfaceContainer,
+    container: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
     content: Color = MaterialTheme.colorScheme.onSurface,
     onClick: () -> Unit,
 ) = FilledIconButton(

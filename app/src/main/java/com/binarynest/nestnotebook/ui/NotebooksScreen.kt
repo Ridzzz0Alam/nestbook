@@ -101,7 +101,10 @@ fun ActiveRecordingBanner(state: RecorderState, onOpenNotebook: (Long) -> Unit) 
                 if (active != null) {
                     Text(
                         "${formatTime(active.elapsedMs)} · Tap to return",
-                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = MonoFont,
+                            fontFeatureSettings = "tnum",
+                        ),
                         color = nestColors.onRecordingContainer.copy(alpha = 0.85f),
                     )
                 }
@@ -129,12 +132,11 @@ fun ActiveRecordingBanner(state: RecorderState, onOpenNotebook: (Long) -> Unit) 
 @Composable
 fun SetupPromptCard(onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
     Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .padding(vertical = 8.dp),
     ) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -153,7 +155,7 @@ fun SetupPromptCard(onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
                     )
                 }
                 Text(
-                    "Set up transcription & AI",
+                    "Set up AI & transcription",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f).padding(start = 10.dp),
@@ -163,17 +165,17 @@ fun SetupPromptCard(onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
                 }
             }
             Text(
-                "Record and play back right away. Add your ElevenLabs and AI provider keys in Settings whenever you're ready.",
+                "Add your API keys in Settings.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(end = 8.dp, top = 4.dp),
+                modifier = Modifier.padding(end = 8.dp, top = 2.dp),
             )
             Spacer(Modifier.height(10.dp))
             NestTonalButton(
                 onClick = onOpenSettings,
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             ) {
-                Text("Open Settings", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Text("Settings", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -188,36 +190,29 @@ fun NotebookCard(
     onClick: () -> Unit,
 ) {
     val (badgeBg, badgeFg) = speakerColors(notebook.id.toString())
-    Card(
-        onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-        border = BorderStroke(
-            width = 0.8.dp,
-            color = if (isRecordingHere) nestColors.recording.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant,
-        ),
-        modifier = Modifier.fillMaxWidth(),
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickableRow(onClick)
+            .padding(start = 16.dp, end = 6.dp, top = 13.dp, bottom = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Row(
-            Modifier.padding(start = 15.dp, end = 4.dp, top = 13.dp, bottom = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (isRecordingHere) nestColors.recordingContainer else badgeBg),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(if (isRecordingHere) nestColors.recordingContainer else badgeBg),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(if (isRecordingHere) R.drawable.ic_mic else R.drawable.ic_folder),
-                    contentDescription = null,
-                    tint = if (isRecordingHere) nestColors.recording else badgeFg,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(
+                painterResource(if (isRecordingHere) R.drawable.ic_mic else R.drawable.ic_folder),
+                contentDescription = null,
+                tint = if (isRecordingHere) nestColors.recording else badgeFg,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -258,7 +253,6 @@ fun NotebookCard(
             )
         }
     }
-}
 
 fun count(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"
 
@@ -287,7 +281,7 @@ fun NewNotebookSheet(onDismiss: () -> Unit, onCreate: (String, String) -> Unit) 
                 { name = it },
                 Modifier.fillMaxWidth(),
                 label = { Text("Notebook name") },
-                placeholder = { Text("e.g., Probability 101 or Team Standups") },
+                placeholder = { Text("e.g., CS 301") },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
             )

@@ -3,6 +3,9 @@ package com.binarynest.nestnotebook.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
@@ -15,7 +18,12 @@ import com.binarynest.nestnotebook.nest
 import com.binarynest.nestnotebook.record.RecorderService
 
 /** Where screens can go. */
-class Navigator(private val go: (String) -> Unit, val back: () -> Unit) {
+class Navigator(
+    private val go: (String) -> Unit,
+    val back: () -> Unit,
+    private val goHome: (Boolean) -> Unit = { back() },
+) {
+    fun home(notebooks: Boolean = false) = goHome(notebooks)
     fun notebook(id: Long, chat: Boolean = false) = go("notebook/$id?chat=$chat")
     fun recording(id: Long, segment: Int = -1) = go("recording/$id?segment=$segment")
     fun note(id: Long) = go("note/$id")
@@ -33,7 +41,15 @@ class Navigator(private val go: (String) -> Unit, val back: () -> Unit) {
 @Composable
 fun NestNavigation() {
     val controller = rememberNavController()
-    val nav = Navigator(go = { controller.navigate(it) }, back = { controller.popBackStack() })
+    var showNotebooks by rememberSaveable { mutableStateOf(false) }
+    val nav = Navigator(
+        go = { controller.navigate(it) },
+        back = { controller.popBackStack() },
+        goHome = { notebooks ->
+            showNotebooks = notebooks
+            controller.popBackStack("notebooks", inclusive = false)
+        },
+    )
     val context = LocalContext.current
 
     val message by RecorderService.message.collectAsStateWithLifecycle()
@@ -56,7 +72,7 @@ fun NestNavigation() {
 
     val id = navArgument("id") { type = NavType.LongType }
     NavHost(controller, startDestination = "notebooks") {
-        composable("notebooks") { HomeScreen(nav) }
+        composable("notebooks") { HomeScreen(nav, showNotebooks = showNotebooks, onShowNotebooks = { showNotebooks = it }) }
         composable(
             "notebook/{id}?chat={chat}",
             listOf(id, navArgument("chat") { type = NavType.BoolType; defaultValue = false }),

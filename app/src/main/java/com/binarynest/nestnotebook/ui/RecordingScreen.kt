@@ -354,8 +354,8 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         LazyColumn(
                             Modifier.fillMaxSize(), state = listState,
-                            contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 56.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 56.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             items(segmentList, key = { it.idx }) { s ->
                                 val current = player.positionMs >= s.startMs && player.positionMs < s.endMs && player.positionMs > 0
@@ -394,8 +394,8 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
                     }
                 }
                 RecordingStatus.TRANSCRIBING -> StatusMessageCard(
-                    title = "Transcribing in the background",
-                    text = "You can leave this screen or lock your phone. The transcript will appear here as soon as Scribe finishes.",
+                    title = "Transcribing…",
+                    text = "Runs in the background.",
                     icon = R.drawable.ic_sparkles,
                 ) {
                     LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
@@ -403,19 +403,19 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
                 }
                 RecordingStatus.READY -> StatusMessageCard(
                     title = "Ready to transcribe",
-                    text = "This recording is saved on your phone. Transcribe it with Scribe to read, search, name speakers, and ask AI.",
+                    text = "Transcribe to read, search, and ask AI.",
                     icon = R.drawable.ic_notes,
                 ) {
                     NestPrimaryButton(onClick = { dialog = RecordingDialog.TRANSCRIBE }) {
                         Icon(painterResource(R.drawable.ic_sparkles), contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Transcribe recording", fontWeight = FontWeight.SemiBold)
+                        Text("Transcribe", fontWeight = FontWeight.SemiBold)
                     }
                     LostTimes(lost.orEmpty(), recording.durationMs) { player.playFrom(it) }
                 }
                 RecordingStatus.FAILED -> StatusMessageCard(
                     title = "Transcription failed",
-                    text = recording.error ?: "Something went wrong while transcribing.",
+                    text = recording.error ?: "Please try again.",
                     icon = R.drawable.ic_notes,
                 ) {
                     NestPrimaryButton(onClick = { dialog = RecordingDialog.TRANSCRIBE }) {
@@ -424,13 +424,13 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
                     LostTimes(lost.orEmpty(), recording.durationMs) { player.playFrom(it) }
                 }
                 RecordingStatus.RECORDING -> StatusMessageCard(
-                    title = "Recording in progress",
-                    text = "Stop the recording first to play it back or transcribe it.",
+                    title = "Recording…",
+                    text = "Stop recording to play or transcribe.",
                     icon = R.drawable.ic_mic,
                 ) {}
                 RecordingStatus.BROKEN -> StatusMessageCard(
-                    title = "Unusable recording",
-                    text = recording.error ?: "This recording can't be played or transcribed.",
+                    title = "Unreadable audio",
+                    text = recording.error ?: "Cannot play or transcribe.",
                     icon = R.drawable.ic_mic,
                 ) {}
             }
@@ -673,66 +673,74 @@ private fun SegmentRow(
     }
 
     val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (current) colors.primaryContainer.copy(alpha = 0.45f) else Color.Transparent)
-            .padding(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (current) colors.primaryContainer.copy(alpha = 0.55f) else colors.surfaceContainerLowest,
+        border = if (current) BorderStroke(1.dp, colors.primary.copy(alpha = 0.3f)) else null,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        val sp = segment.speaker
-        if (sp != null) SpeakerBadge(sp, names, Modifier.clickableRow(onSpeaker).clearAndSetSemantics {})
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (sp != null || showTimestamp || lost) Row(
-                Modifier.heightIn(min = 28.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (sp != null) Text(
-                    speakerLabel(sp, names),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = speakerColors(sp).second,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false).clickable(onClickLabel = "Name this speaker", onClick = onSpeaker),
-                )
-                if (showTimestamp) Text(
-                    formatTime(segment.startMs),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = colors.onSurfaceVariant,
-                )
-                if (lost) Icon(
-                    painterResource(R.drawable.ic_lost), contentDescription = "You were lost here",
-                    modifier = Modifier.size(18.dp), tint = colors.primary,
-                )
-            }
-            Text(
-                annotated,
-                Modifier.fillMaxWidth().pointerInput(segment) {
-                    detectTapGestures(
-                        onLongPress = { actions() },
-                        onTap = { position ->
-                            val offset = layout?.getOffsetForPosition(position) ?: 0
-                            play(WordIndex.startMsAt(segment.words, offset) ?: segment.startMs)
-                        },
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            val sp = segment.speaker
+            if (sp != null) SpeakerBadge(sp, names, Modifier.clickableRow(onSpeaker).clearAndSetSemantics {})
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (sp != null || showTimestamp || lost) Row(
+                    Modifier.fillMaxWidth().heightIn(min = 26.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (sp != null) Text(
+                        speakerLabel(sp, names),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = speakerColors(sp).second,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false).clickable(onClickLabel = "Name this speaker", onClick = onSpeaker),
+                    ) else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                    if (lost) Icon(
+                        painterResource(R.drawable.ic_lost), contentDescription = "You were lost here",
+                        modifier = Modifier.size(16.dp), tint = colors.primary,
                     )
-                }.semantics {
-                    // Screen readers can't tap a word or hold a finger down.
-                    onClick("Play from here") {
-                        play(segment.startMs)
-                        true
-                    }
-                    onLongClick("Show options") {
-                        actions()
-                        true
-                    }
-                },
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.onSurface,
-                onTextLayout = { layout = it },
-            )
-            annotation?.comment?.takeIf { it.isNotBlank() }?.let { CommentLine(it) }
+                    if (showTimestamp) Text(
+                        formatTime(segment.startMs),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = MonoFont,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    annotated,
+                    Modifier.fillMaxWidth().pointerInput(segment) {
+                        detectTapGestures(
+                            onLongPress = { actions() },
+                            onTap = { position ->
+                                val offset = layout?.getOffsetForPosition(position) ?: 0
+                                play(WordIndex.startMsAt(segment.words, offset) ?: segment.startMs)
+                            },
+                        )
+                    }.semantics {
+                        // Screen readers can't tap a word or hold a finger down.
+                        onClick("Play from here") {
+                            play(segment.startMs)
+                            true
+                        }
+                        onLongClick("Show options") {
+                            actions()
+                            true
+                        }
+                    },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.onSurface,
+                    onTextLayout = { layout = it },
+                )
+                annotation?.comment?.takeIf { it.isNotBlank() }?.let { CommentLine(it) }
+            }
         }
     }
 }
@@ -791,11 +799,11 @@ private fun SummaryTab(recording: Recording, status: AiStatus, nav: Navigator, o
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (shownNotes.isEmpty()) item(key = "intro") {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("No summary yet", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Let the AI read this transcript. What it writes appears here, with links to the moments it is about.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    "Pick an AI tool below.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -869,52 +877,63 @@ private fun MarkedTab(
     val marked = segments.filter { it.idx in marks }
     if (marked.isEmpty() && lost.isEmpty()) {
         EmptyState(
-            "Nothing marked yet",
-            "Press \"I'm lost\" while recording to have that moment explained. To highlight or comment on what you hear, " +
-                "use the buttons beside the player, or hold your finger on a paragraph.",
+            "Nothing marked",
+            "Tap \"I'm lost\" while recording, or hold a paragraph to highlight.",
             R.drawable.ic_highlight,
         )
         return
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         if (lost.isNotEmpty()) {
             item(key = "lost") { MarkedHeading("Where you were lost") }
             item(key = "explain") { ExplainBar(recording.id, Confusion.waiting(lost).size) }
             items(lost.sortedBy { it.resolved }, key = { "lost ${it.id}" }) { mark ->
                 LostMoment(mark, recording.durationMs, labels.orEmpty(), onPlay, onCite) { writer.write { setResolved(mark.id, !mark.resolved) } }
-                RowDivider()
             }
         }
         if (marked.isNotEmpty() && lost.isNotEmpty()) item(key = "highlights") { MarkedHeading("Highlights and comments") }
         items(marked, key = { it.idx }) { segment ->
             val mark = marks.getValue(segment.idx)
-            Row(
-                Modifier.fillMaxWidth().clickableRow { onOpen(segment.idx) }.padding(start = 16.dp, top = 10.dp, bottom = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        listOfNotNull(formatTime(segment.startMs), segment.speaker?.let { speakerLabel(it, names) }).joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    val background = if (mark.highlighted) nestColors.highlight else Color.Transparent
-                    Text(
-                        buildAnnotatedString { withStyle(SpanStyle(background = background)) { append(segment.text) } },
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    if (mark.comment.isNotBlank()) CommentLine(mark.comment)
+                Row(
+                    Modifier.fillMaxWidth().clickableRow { onOpen(segment.idx) }.padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            listOfNotNull(formatTime(segment.startMs), segment.speaker?.let { speakerLabel(it, names) }).joinToString(" · "),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        val background = if (mark.highlighted) nestColors.highlight else Color.Transparent
+                        Text(
+                            buildAnnotatedString { withStyle(SpanStyle(background = background)) { append(segment.text) } },
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        if (mark.comment.isNotBlank()) CommentLine(mark.comment)
+                    }
+                    IconAction(R.drawable.ic_more, "Options for ${formatTime(segment.startMs)}") { onActions(segment.idx) }
                 }
-                IconAction(R.drawable.ic_more, "Options for ${formatTime(segment.startMs)}") { onActions(segment.idx) }
             }
-            RowDivider()
         }
     }
 }
 
 @Composable
 private fun MarkedHeading(text: String) = Text(
-    text, style = MaterialTheme.typography.titleMedium,
-    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
+    text.uppercase(),
+    style = MaterialTheme.typography.labelSmall,
+    fontWeight = FontWeight.SemiBold,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 2.dp).semantics { heading() },
 )
 
 /** What the AI is doing about the [waiting] moments, or why it did nothing, with a button to start it. */
@@ -932,26 +951,32 @@ private fun ExplainBar(recordingId: Long, waiting: Int) {
             ExplainWorker.enqueue(context, recordingId, goOver = true)
         }
     }
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
     ) {
-        val doing = running
-        if (doing != null) {
-            Text(doing, style = MaterialTheme.typography.bodyMedium)
-            LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
-        } else {
-            Text(
-                note?.text ?: "${count(waiting, "moment")} not explained yet.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            NestPrimaryButton(onClick = {
-                settings.setExplainNote(recordingId, null)
-                ExplainWorker.enqueue(context, recordingId)
-            }) {
-                Icon(painterResource(R.drawable.ic_sparkles), contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(if (waiting == 1) "Explain this moment" else "Explain $waiting moments", fontWeight = FontWeight.SemiBold)
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            val doing = running
+            if (doing != null) {
+                Text(doing, style = MaterialTheme.typography.bodyMedium)
+                LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
+            } else {
+                Text(
+                    note?.text ?: "${count(waiting, "moment")} waiting.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                NestPrimaryButton(onClick = {
+                    settings.setExplainNote(recordingId, null)
+                    ExplainWorker.enqueue(context, recordingId)
+                }) {
+                    Icon(painterResource(R.drawable.ic_sparkles), contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (waiting == 1) "Explain this moment" else "Explain $waiting moments", fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }
@@ -969,22 +994,42 @@ private fun LostMoment(
     onPlay: (Long) -> Unit,
     onCite: (SourceRef) -> Unit,
     onResolve: () -> Unit,
-) = Column(
-    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
+) = Surface(
+    shape = RoundedCornerShape(16.dp),
+    color = if (mark.resolved) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+    border = BorderStroke(
+        width = 1.dp,
+        color = if (mark.resolved) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+    ),
+    modifier = Modifier.fillMaxWidth(),
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(
-            painterResource(if (mark.resolved) R.drawable.ic_check else R.drawable.ic_lost), contentDescription = null,
-            modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary,
-        )
-        Text(formatTime(mark.atMs) + if (mark.resolved) " · Clear now" else "", style = MaterialTheme.typography.titleSmall)
-    }
-    if (mark.explanation.isNotEmpty()) SelectionContainer { MarkdownText(mark.explanation, labels, onCite) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        val start = playStart(mark, durationMs)
-        TextButton(onClick = { onPlay(start) }) { Text("Play from ${formatTime(start)}") }
-        TextButton(onClick = onResolve) { Text(if (mark.resolved) "Still unclear" else "I get it now", fontWeight = FontWeight.SemiBold) }
+    Column(
+        Modifier.fillMaxWidth().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(
+                painterResource(if (mark.resolved) R.drawable.ic_check else R.drawable.ic_lost), contentDescription = null,
+                modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                (if (mark.explanation.isNotEmpty()) "EXPLAINED AT " else "MARKED AT ") +
+                    formatTime(mark.atMs) +
+                    if (mark.resolved) " · CLEAR NOW" else "",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = MonoFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        if (mark.explanation.isNotEmpty()) SelectionContainer { MarkdownText(mark.explanation, labels, onCite) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val start = playStart(mark, durationMs)
+            TextButton(onClick = { onPlay(start) }) { Text("Play from ${formatTime(start)}") }
+            TextButton(onClick = onResolve) { Text(if (mark.resolved) "Still unclear" else "I get it now", fontWeight = FontWeight.SemiBold) }
+        }
     }
 }
 
@@ -994,8 +1039,8 @@ private fun LostMoment(
 private fun LostTimes(marks: List<Mark>, durationMs: Long, onPlay: (Long) -> Unit) {
     if (marks.isEmpty()) return
     Text(
-        "You were lost at ${count(marks.size, "moment")}. Tap one to hear what came before it.",
-        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+        "${count(marks.size, "marked moment")}. Tap to play.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
     )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
         marks.forEach { mark ->

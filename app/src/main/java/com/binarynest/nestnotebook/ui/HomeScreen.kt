@@ -6,7 +6,7 @@ import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,17 +14,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
@@ -32,10 +34,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,17 +48,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.binarynest.nestnotebook.R
 import com.binarynest.nestnotebook.core.Folder
@@ -68,20 +72,24 @@ import com.binarynest.nestnotebook.core.Notebook
 import com.binarynest.nestnotebook.core.Recording
 import com.binarynest.nestnotebook.core.RecordingStatus
 import com.binarynest.nestnotebook.core.Task
-import com.binarynest.nestnotebook.core.roughDuration
+import com.binarynest.nestnotebook.core.formatTime
 import com.binarynest.nestnotebook.nest
 import com.binarynest.nestnotebook.record.RecorderService
 import com.binarynest.nestnotebook.record.RecorderState
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /** What a notebook is being chosen for. */
 private enum class PickFor { RECORD, CHAT }
 
 @Composable
-fun HomeScreen(nav: Navigator) {
+fun HomeScreen(
+    nav: Navigator,
+    showNotebooks: Boolean = false,
+    onShowNotebooks: (Boolean) -> Unit = {},
+) {
     val context = LocalContext.current
     val settings = context.nest.settings
     val notebooks by rememberQuery { notebooks() }
@@ -91,7 +99,6 @@ fun HomeScreen(nav: Navigator) {
     val recorder by RecorderService.state.collectAsStateWithLifecycle()
     val startRecording = rememberRecordStarter(onStarted = { nav.notebook(it) })
     val writer = rememberWriter()
-    var showNotebooks by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var chosenFolder by rememberSaveable { mutableStateOf<Long?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -126,42 +133,63 @@ fun HomeScreen(nav: Navigator) {
         else -> picking = purpose
     }
 
-    BackHandler(enabled = showNotebooks) { showNotebooks = false }
+    BackHandler(enabled = showNotebooks) { onShowNotebooks(false) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopBar(if (showNotebooks) "Notebooks" else "Notewren", onBack = null) {
-                Row(Modifier.padding(end = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    RoundAction(R.drawable.ic_search, "Search") { nav.search() }
-                    Box {
-                        var open by remember { mutableStateOf(false) }
-                        RoundAction(R.drawable.ic_add, "Add") { open = true }
-                        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                            listOf<Triple<Int, String, () -> Unit>>(
-                                Triple(R.drawable.ic_notes, "New notebook") { adding = true },
-                                Triple(R.drawable.ic_folder, "New folder") { addingFolder = true },
-                                Triple(R.drawable.ic_mic, "Import audio") { importAudio.launch("audio/*") },
-                            ).forEach { (icon, label, onClick) ->
-                                DropdownMenuItem(
-                                    text = { Text(label) },
-                                    leadingIcon = { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(20.dp)) },
-                                    onClick = {
-                                        open = false
-                                        onClick()
-                                    },
-                                )
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .statusBarsPadding()
+                    .padding(start = 18.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        if (showNotebooks) "Notebooks" else "Notewren",
+                        style = MaterialTheme.typography.displaySmall,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).semantics { heading() },
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box {
+                            var open by remember { mutableStateOf(false) }
+                            RoundAction(R.drawable.ic_add, "Add") { open = true }
+                            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                                listOf<Triple<Int, String, () -> Unit>>(
+                                    Triple(R.drawable.ic_notes, "New notebook") { adding = true },
+                                    Triple(R.drawable.ic_folder, "New folder") { addingFolder = true },
+                                    Triple(R.drawable.ic_mic, "Import audio") { importAudio.launch("audio/*") },
+                                ).forEach { (icon, label, onClick) ->
+                                    DropdownMenuItem(
+                                        text = { Text(label) },
+                                        leadingIcon = { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(20.dp)) },
+                                        onClick = {
+                                            open = false
+                                            onClick()
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
                 }
+                Spacer(Modifier.height(10.dp))
+                IosSearchBarPlaceholder(onClick = { nav.search() })
             }
         },
         bottomBar = {
             NestBottomDock(
                 left = listOf(
-                    DockAction(R.drawable.ic_home, "Home", active = !showNotebooks) { showNotebooks = false },
-                    DockAction(R.drawable.ic_folder, "Notebooks", active = showNotebooks) { showNotebooks = true },
+                    DockAction(R.drawable.ic_home, "Home", active = !showNotebooks) { onShowNotebooks(false) },
+                    DockAction(R.drawable.ic_folder, "Notebooks", active = showNotebooks) { onShowNotebooks(true) },
                 ),
                 right = listOf(
                     DockAction(R.drawable.ic_sparkles, "AI Chat") { choose(PickFor.CHAT) },
@@ -181,7 +209,10 @@ fun HomeScreen(nav: Navigator) {
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (!showNotebooks) HomeTabs(tab) { tab = it }
+            if (!showNotebooks) {
+                val openTaskCount = tasks?.count { !it.task.done } ?: 0
+                HomeTabs(tab, openTaskCount) { tab = it }
+            }
             if (recorder != RecorderState.Idle) {
                 ActiveRecordingBanner(recorder) { notebookId -> nav.notebook(notebookId) }
             }
@@ -201,10 +232,10 @@ fun HomeScreen(nav: Navigator) {
             when {
                 list == null -> Unit
                 list.isEmpty() -> EmptyState(
-                    title = "No notebooks yet",
-                    text = "Create a notebook for each course, lecture series, or meeting. Recordings, transcripts, notes, and AI chat stay organized inside.",
+                    title = "No notebooks",
+                    text = "Create a notebook to organize recordings and notes.",
                     icon = R.drawable.ic_folder,
-                    actionLabel = "Create your first notebook",
+                    actionLabel = "New notebook",
                     onAction = { adding = true },
                 )
                 showNotebooks -> NotebookList(
@@ -219,13 +250,13 @@ fun HomeScreen(nav: Navigator) {
 
     if (adding) {
         NewNotebookSheet(onDismiss = { adding = false }) { name, language ->
-            showNotebooks = true
+            onShowNotebooks(true)
             writer.write { addNotebook(name, language, folder?.id) }
         }
     }
     if (addingFolder) {
         TextDialog("New folder", "", onDismiss = { addingFolder = false }) { name ->
-            showNotebooks = true
+            onShowNotebooks(true)
             writer.write { addFolder(name) }
         }
     }
@@ -247,42 +278,57 @@ fun HomeScreen(nav: Navigator) {
 }
 
 @Composable
+private fun IosSearchBarPlaceholder(onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().height(40.dp),
+    ) {
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_search),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                "Search…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
 private fun RoundAction(icon: Int, label: String, onClick: () -> Unit) {
     FilledIconButton(
         onClick = onClick,
         shape = CircleShape,
-        modifier = Modifier.size(40.dp),
+        modifier = Modifier.size(36.dp),
         colors = IconButtonDefaults.filledIconButtonColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            contentColor = MaterialTheme.colorScheme.primary,
         ),
     ) { Icon(painterResource(icon), contentDescription = label, modifier = Modifier.size(20.dp)) }
 }
 
 @Composable
-private fun HomeTabs(selected: Int, onSelect: (Int) -> Unit) {
-    PrimaryTabRow(
-        selectedTabIndex = selected,
-        containerColor = MaterialTheme.colorScheme.background,
-        contentColor = MaterialTheme.colorScheme.primary,
-        divider = { HorizontalDivider(thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant) },
-    ) {
-        listOf("Recordings", "Tasks").forEachIndexed { i, label ->
-            Tab(
-                selected = selected == i,
-                onClick = { onSelect(i) },
-                selectedContentColor = MaterialTheme.colorScheme.primary,
-                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                text = {
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = if (selected == i) FontWeight.Bold else FontWeight.Medium,
-                    )
-                },
-            )
-        }
-    }
+private fun HomeTabs(selected: Int, openTasks: Int, onSelect: (Int) -> Unit) {
+    val labels = listOf("Recordings", if (openTasks > 0) "Tasks · $openTasks" else "Tasks")
+    IosSegmentedControl(
+        labels = labels,
+        selected = selected,
+        onSelect = onSelect,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+    )
 }
 
 /** Limits the lists to one folder. Without folders there is nothing to choose. */
@@ -293,21 +339,28 @@ private fun FolderPicker(folders: List<Folder>, selected: Folder?, onSelect: (Lo
     Box {
         Row(
             Modifier
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(10.dp))
                 .clickable(onClickLabel = "Choose a folder", role = Role.DropdownList) { open = true }
-                .heightIn(min = 48.dp)
+                .heightIn(min = 36.dp)
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
                 selected?.name ?: "All folders",
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            Icon(painterResource(R.drawable.ic_unfold), contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(
+                painterResource(R.drawable.ic_unfold),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+            )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             (listOf<Folder?>(null) + folders).forEach { folder ->
@@ -331,21 +384,24 @@ private fun FolderPicker(folders: List<Folder>, selected: Folder?, onSelect: (Lo
 @Composable
 private fun FeedHeader(title: String, picker: @Composable () -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
-            title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
+            title.uppercase(),
+            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.7.sp),
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f).semantics { heading() },
         )
         picker()
     }
 }
 
-private val feedPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)
+private val feedPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp)
 
 @Composable
 fun RecordingFeed(
@@ -364,7 +420,7 @@ fun RecordingFeed(
                 top?.invoke()
                 FeedHeader("Today", picker)
             }
-            EmptyState("No recordings here yet", "Start capturing by recording or importing audio. It will appear here.", R.drawable.ic_mic)
+            EmptyState("No recordings", "Record or import audio to get started.", R.drawable.ic_mic)
         }
         return
     }
@@ -372,15 +428,35 @@ fun RecordingFeed(
     val days = remember(recordings) {
         recordings.groupBy { Instant.ofEpochMilli(it.recording.createdAt).atZone(ZoneId.systemDefault()).toLocalDate() }.toList()
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = feedPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = feedPadding) {
         if (top != null) item(key = "top") { top() }
         days.forEachIndexed { i, (day, items) ->
-            item(key = "day $day") { FeedHeader(dayTitle(context, day, items.first().recording.createdAt), if (i == 0) picker else ({})) }
-            items(items, key = { it.recording.id }) { item ->
-                FeedCard(item, showNotebook, onTranscribe) {
-                    // While it is being recorded, the controls are in the notebook.
-                    if (showNotebook && item.recording.status == RecordingStatus.RECORDING) nav.notebook(item.recording.notebookId)
-                    else nav.recording(item.recording.id)
+            item(key = "day $day") {
+                FeedHeader(dayTitle(context, day, items.first().recording.createdAt), if (i == 0) picker else ({}))
+            }
+            // Inset grouped iOS container per day with 0.5dp inset separators between rows.
+            item(key = "group $day") {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        items.forEachIndexed { index, item ->
+                            FeedRow(item, showNotebook, onTranscribe) {
+                                // While it is being recorded, the controls are in the notebook.
+                                if (showNotebook && item.recording.status == RecordingStatus.RECORDING) nav.notebook(item.recording.notebookId)
+                                else nav.recording(item.recording.id)
+                            }
+                            if (index < items.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 18.dp),
+                                    thickness = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -396,68 +472,136 @@ private fun dayTitle(context: Context, day: LocalDate, time: Long): String = whe
 }
 
 @Composable
-private fun FeedCard(item: HomeRecording, showNotebook: Boolean, onTranscribe: ((Recording) -> Unit)?, onClick: () -> Unit) {
+private fun FeedRow(item: HomeRecording, showNotebook: Boolean, onTranscribe: ((Recording) -> Unit)?, onClick: () -> Unit) {
     val r = item.recording
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        // The same notebook always gets the same colour.
-        val (background, foreground) = speakerColors(r.notebookId.toString())
-        if (showNotebook) Box(
-            Modifier.padding(top = 12.dp).size(36.dp).clip(CircleShape).background(background).clearAndSetSemantics {},
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                item.notebook.trim().take(1).uppercase(),
-                fontSize = fixedSize(14.dp), fontWeight = FontWeight.Bold, color = foreground,
-            )
-        }
-        Card(
-            onClick = onClick,
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.weight(1f),
-        ) {
-            Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(r.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    val durationText = if (r.durationMs > 0) formatTime(r.durationMs) else ""
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 18.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            // Top line: Crisp Inter title + tabular JetBrains Mono duration.
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text(
-                    listOfNotNull(
-                        DateUtils.formatDateTime(LocalContext.current, r.createdAt, DateUtils.FORMAT_SHOW_TIME),
-                        roughDuration(r.durationMs),
-                        item.notebook.takeIf { showNotebook },
-                    ).joinToString(" · "),
+                    r.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (durationText.isNotEmpty()) {
+                    Text(
+                        durationText,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = MonoFont,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            // Second line: Notebook · Time + inline status pill.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val meta = listOfNotNull(
+                    item.notebook.takeIf { showNotebook },
+                    DateUtils.formatDateTime(LocalContext.current, r.createdAt, DateUtils.FORMAT_SHOW_TIME),
+                ).joinToString(" · ")
+                Text(
+                    meta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                FeedStatus(r.status)
+            }
+
+            // Excerpt preview
+            if (item.preview.isNotBlank()) {
+                Text(
+                    item.preview,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (item.preview.isNotBlank()) {
-                    Text(
-                        item.preview,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                FeedStatus(r.status)
-                if (onTranscribe != null && (r.status == RecordingStatus.READY || r.status == RecordingStatus.FAILED)) {
-                    NestTonalButton(
-                        onClick = { onTranscribe(r) },
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    ) { Text(if (r.status == RecordingStatus.FAILED) "Try again" else "Transcribe", fontWeight = FontWeight.SemiBold) }
-                }
-                val counts = listOf(
-                    Triple(R.drawable.ic_highlight, item.highlights, "highlight"),
-                    Triple(R.drawable.ic_lost, item.lost, "unclear moment"),
-                    Triple(R.drawable.ic_comment, item.comments, "comment"),
-                    Triple(R.drawable.ic_check, item.openTasks, "open task"),
-                ).filter { it.second > 0 }
+            }
+
+            if (onTranscribe != null && (r.status == RecordingStatus.READY || r.status == RecordingStatus.FAILED)) {
+                Spacer(Modifier.height(2.dp))
+                NestTonalButton(
+                    onClick = { onTranscribe(r) },
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 7.dp),
+                ) { Text(if (r.status == RecordingStatus.FAILED) "Try again" else "Transcribe", fontWeight = FontWeight.SemiBold) }
+            }
+
+            // Bottom row: Subtle mini audio waveform signature + count pills.
+            val counts = listOf(
+                Triple(R.drawable.ic_highlight, item.highlights, "highlight"),
+                Triple(R.drawable.ic_lost, item.lost, "unclear moment"),
+                Triple(R.drawable.ic_comment, item.comments, "comment"),
+                Triple(R.drawable.ic_check, item.openTasks, "open task"),
+            ).filter { it.second > 0 }
+
+            Row(
+                Modifier.fillMaxWidth().padding(top = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                MiniWaveform(
+                    seed = r.id,
+                    activeColor = MaterialTheme.colorScheme.primary,
+                    mutedColor = MaterialTheme.colorScheme.outlineVariant,
+                )
                 if (counts.isNotEmpty()) {
-                    Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         counts.forEach { (icon, n, word) -> CountPill(icon, n, count(n, word)) }
                     }
                 }
             }
+        }
+        Icon(
+            painterResource(R.drawable.ic_chevron_right),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+            modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
+/** Crisp 12-bar decorative audio waveform signature matching the iOS library rows. */
+@Composable
+private fun MiniWaveform(seed: Long, activeColor: Color, mutedColor: Color) {
+    val heights = remember(seed) {
+        val base = listOf(0.35f, 0.72f, 0.48f, 1.0f, 0.78f, 0.42f, 0.88f, 0.62f, 0.36f, 0.80f, 0.52f, 0.40f)
+        val shift = abs((seed * 7 + 3).toInt()) % base.size
+        List(base.size) { i -> base[(i + shift) % base.size] }
+    }
+    Canvas(Modifier.width(64.dp).height(14.dp).clearAndSetSemantics {}) {
+        val count = heights.size
+        val step = size.width / count
+        val barWidth = 2.2.dp.toPx()
+        heights.forEachIndexed { idx, frac ->
+            val h = (size.height * frac).coerceAtLeast(barWidth)
+            drawRoundRect(
+                color = if (idx < 5) activeColor else mutedColor,
+                topLeft = Offset(idx * step, (size.height - h) / 2f),
+                size = Size(barWidth, h),
+                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
+            )
         }
     }
 }
@@ -468,29 +612,36 @@ private fun FeedStatus(status: RecordingStatus) {
     val colors = MaterialTheme.colorScheme
     when (status) {
         RecordingStatus.DONE -> Unit
-        RecordingStatus.READY -> StatusPill("Not transcribed")
+        RecordingStatus.READY -> StatusPill("Untranscribed")
         RecordingStatus.TRANSCRIBING -> StatusPill("Transcribing…", colors.primaryContainer, colors.onPrimaryContainer)
         RecordingStatus.RECORDING -> StatusPill("Recording", nestColors.recordingContainer, nestColors.onRecordingContainer)
-        RecordingStatus.FAILED -> StatusPill("Transcription failed", colors.errorContainer, colors.onErrorContainer)
-        RecordingStatus.BROKEN -> StatusPill("Unreadable audio", colors.errorContainer, colors.onErrorContainer)
+        RecordingStatus.FAILED -> StatusPill("Failed", colors.errorContainer, colors.onErrorContainer)
+        RecordingStatus.BROKEN -> StatusPill("Unreadable", colors.errorContainer, colors.onErrorContainer)
     }
 }
 
 @Composable
 private fun CountPill(icon: Int, n: Int, description: String) {
     Surface(
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(7.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.clearAndSetSemantics { contentDescription = description },
     ) {
         Row(
-            Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(14.dp))
-            Text("$n", style = MaterialTheme.typography.labelMedium)
+            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(12.dp))
+            Text(
+                "$n",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = MonoFont,
+                    fontFeatureSettings = "tnum",
+                ),
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }
@@ -507,9 +658,10 @@ private fun TaskFeed(tasks: List<HomeTask>?, nav: Navigator, picker: @Composable
         if (tasks.isEmpty()) {
             item(key = "empty") {
                 Text(
-                    "Tasks from all your notebooks appear here. Add them in a notebook's Tasks tab, or let the AI find them in a transcript.",
+                    "No tasks yet.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp),
                 )
             }
         }
@@ -541,7 +693,7 @@ private fun NotebookList(
     val shown = if (folder == null) notebooks else notebooks.filter { it.folderId == folder.id }
 
     FolderChips(folders, folder?.id, onSelect = onFolder, onNew = onNewFolder)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = feedPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = feedPadding) {
         if (top != null) item(key = "top") { top() }
         item(key = "header") {
             FeedHeader(if (folder == null) count(shown.size, "notebook") else "${folder.name} · ${count(shown.size, "notebook")}") {
@@ -556,18 +708,37 @@ private fun NotebookList(
         if (shown.isEmpty()) {
             item(key = "empty") {
                 Text(
-                    "This folder is empty. Use the menu on a notebook to move it here, or press + at the top.",
+                    "This folder is empty.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp),
                 )
             }
-        }
-        items(shown, key = { it.id }) { notebook ->
-            NotebookCard(
-                notebook, recordingInto == notebook.id,
-                onMove = { moving = notebook },
-                onDelete = { deleting = notebook },
-            ) { nav.notebook(notebook.id) }
+        } else {
+            item(key = "notebooks-group") {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        shown.forEachIndexed { index, notebook ->
+                            NotebookCard(
+                                notebook, recordingInto == notebook.id,
+                                onMove = { moving = notebook },
+                                onDelete = { deleting = notebook },
+                            ) { nav.notebook(notebook.id) }
+                            if (index < shown.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 70.dp),
+                                    thickness = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 

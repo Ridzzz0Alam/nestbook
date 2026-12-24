@@ -22,7 +22,7 @@ Notewren is an Android app that records lectures and meetings, turns them into t
 
 **AI notes, chat and tasks (the provider you choose).** When you use these features, the app sends your request, text from the transcripts and notes you selected, speaker names, the notebook's name and instructions, and recent chat messages. They go to the provider you set up: OpenRouter, Anthropic, OpenAI, Google Gemini, Ollama Cloud, DeepSeek or another address you enter.
 
-**Moments you marked with "I'm lost" (the same provider).** When a recording with marked moments has been transcribed, the app sends the passages around them, speaker names, the notebook's name and instructions, and that recording's AI summary if there is one. This happens by itself. You can turn it off with **Explain marked moments automatically** in Settings; the app then sends them only when you press Explain.
+**Moments you marked with "I'm lost" (the same provider).** When a recording with marked moments has been transcribed, the app sends the passages around them, speaker names, the notebook's name and instructions, and that recording's AI summary if there is one. This happens by itself. You can turn it off with **Auto-explain marked moments** in Settings; the app then sends them only when you press Explain.
 
 **Backup (Google Drive).** Backup is off until you sign in with Google. It then copies your recordings, transcripts, marked moments, notes, tasks, chats, notebooks and trash to a folder in your own Google Drive, along with your phone's model name. API keys are never included.
 

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Stacked note card outline + speech waveform + mic badge for Android 13+ themed icons -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M35,32 L35,30 C35,27.8 36.8,26 39,26 L71,26 C73.2,26 75,27.8 75,30 L75,56" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M56,79 L34,79 C30.7,79 28,76.3 28,73 L28,38 C28,34.7 30.7,32 34,32 L66,32 C69.3,32 72,34.7 72,38 L72,56" />
+    <!-- Title & note lines -->
+    <path
+        android:strokeColor="#FF000000"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:pathData="M36,41 L55,41" />
+    <!-- Speech waveform -->
+    <path
+        android:strokeColor="#FF000000"
+        android:strokeWidth="3.0"
+        android:strokeLineCap="round"
+        android:pathData="M36,57 L36,63 M42,53 L42,67 M48,50 L48,70 M54,55 L54,65" />
+    <!-- Mic badge circle + capsule -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="3.4"
+        android:pathData="M69.5,58.5 A10.5,10.5 0 1,1 69.49,58.5 Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M69.5,63.5 C71.1,63.5 72.3,64.7 72.3,66.3 L72.3,69.5 C72.3,71.1 71.1,72.3 69.5,72.3 C67.9,72.3 66.7,71.1 66.7,69.5 L66.7,66.3 C66.7,64.7 67.9,63.5 69.5,63.5 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round"
+        android:pathData="M65.3,69.5 C65.3,72 67.2,74 69.5,74 C71.8,74 73.7,72 73.7,69.5 M69.5,74 L69.5,76.3" />
+</vector>

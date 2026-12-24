@@ -35,35 +35,46 @@ import com.binarynest.nestnotebook.R
 import com.binarynest.nestnotebook.core.Folder
 import com.binarynest.nestnotebook.core.Notebook
 
-/** Makes the chosen chip stand out more than Material's default. */
+/** Crisp iOS pill chips: solid cobalt active, pure card white/dark inactive. */
 @Composable
 fun chipColors() = FilterChipDefaults.filterChipColors(
-    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+    labelColor = MaterialTheme.colorScheme.onSurface,
+    selectedContainerColor = MaterialTheme.colorScheme.primary,
+    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
 )
 
 /** Chooses which folder's notebooks are shown; null shows all of them. */
 @Composable
 fun FolderChips(folders: List<Folder>, selected: Long?, onSelect: (Long?) -> Unit, onNew: () -> Unit) {
+    val noBorder = FilterChipDefaults.filterChipBorder(
+        enabled = true,
+        selected = false,
+        borderColor = Color.Transparent,
+        selectedBorderColor = Color.Transparent,
+    )
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (folders.isNotEmpty()) {
             FilterChip(
                 selected = selected == null, onClick = { onSelect(null) },
-                label = { Text("All") }, shape = RoundedCornerShape(50), colors = chipColors(),
+                label = { Text("All", fontWeight = if (selected == null) FontWeight.SemiBold else FontWeight.Medium) },
+                shape = RoundedCornerShape(50), colors = chipColors(), border = noBorder,
             )
         }
         folders.forEach { folder ->
+            val isSelected = selected == folder.id
             FilterChip(
-                selected = selected == folder.id, onClick = { onSelect(folder.id) },
-                label = { Text(folder.name, maxLines = 1) }, shape = RoundedCornerShape(50), colors = chipColors(),
+                selected = isSelected, onClick = { onSelect(folder.id) },
+                label = { Text(folder.name, maxLines = 1, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium) },
+                shape = RoundedCornerShape(50), colors = chipColors(), border = noBorder,
             )
         }
         AssistChip(
             onClick = onNew,
-            label = { Text("New folder") },
+            label = { Text("New folder", fontWeight = FontWeight.Medium) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(16.dp)) },
             shape = RoundedCornerShape(50),
         )

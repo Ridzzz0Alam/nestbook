@@ -233,8 +233,12 @@ fun PlayerBar(
     val time = @Composable { modifier: Modifier ->
         Text(
             "${formatTime(shownMs)} / ${formatTime(durationMs)}",
-            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontFamily = MonoFont,
+                fontFeatureSettings = "tnum",
+            ),
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = modifier,
         )
     }
@@ -243,22 +247,29 @@ fun PlayerBar(
             Surface(
                 onClick = { choosingSpeed = true },
                 shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = MaterialTheme.colorScheme.primaryContainer,
                 modifier = Modifier.semantics { contentDescription = "Playback speed ${speedLabel(player.speed)}" },
             ) {
                 Text(
                     speedLabel(player.speed),
-                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = MonoFont,
+                        fontFeatureSettings = "tnum",
+                    ),
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                 )
             }
             DropdownMenu(expanded = choosingSpeed, onDismissRequest = { choosingSpeed = false }) {
                 Player.SPEEDS.forEach { speed ->
                     DropdownMenuItem(
                         text = {
-                            Text(speedLabel(speed), fontWeight = if (speed == player.speed) FontWeight.Bold else FontWeight.Normal)
+                            Text(
+                                speedLabel(speed),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFont),
+                                fontWeight = if (speed == player.speed) FontWeight.Bold else FontWeight.Normal,
+                            )
                         },
                         onClick = {
                             choosingSpeed = false
@@ -280,24 +291,31 @@ fun PlayerBar(
     }
     val comment = @Composable {
         if (onComment != null) CircleAction(
-            R.drawable.ic_comment, "Comment on this paragraph", 46.dp,
-            container = MaterialTheme.colorScheme.surfaceContainerLow, onClick = onComment,
+            R.drawable.ic_comment, "Comment on this paragraph", 44.dp,
+            container = MaterialTheme.colorScheme.surfaceContainer, onClick = onComment,
         )
     }
     val highlight = @Composable {
         if (onHighlight != null) CircleAction(
-            R.drawable.ic_highlight, "Highlight this paragraph", 46.dp,
-            container = MaterialTheme.colorScheme.surfaceContainerLow, onClick = onHighlight,
+            R.drawable.ic_highlight, "Highlight this paragraph", 44.dp,
+            container = MaterialTheme.colorScheme.surfaceContainer, onClick = onHighlight,
         )
     }
 
-    Surface(
-        color = MaterialTheme.colorScheme.background,
-        modifier = Modifier.fillMaxWidth(),
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.94f))
+            .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
-        Column(Modifier.fillMaxWidth()) {
-            HorizontalDivider(thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant)
-            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp)) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            border = androidx.compose.foundation.BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)),
+            shadowElevation = 6.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp)) {
                 if (player.problem) {
                     Text(
                         "This recording can't be played.",
@@ -309,7 +327,7 @@ fun PlayerBar(
                 if (littleHeight()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         back()
-                        play(48.dp)
+                        play(44.dp)
                         forward()
                         time(Modifier)
                         slider(Modifier.weight(1f))
@@ -330,7 +348,7 @@ fun PlayerBar(
                     ) {
                         comment()
                         back()
-                        play(60.dp)
+                        play(54.dp)
                         forward()
                         highlight()
                     }

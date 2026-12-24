@@ -98,10 +98,10 @@ fun SpendingPage(nav: Navigator) {
     SettingsList("Spending", nav) {
         val shown = view ?: return@SettingsList
         val total = shown.month.total
-        DetailBlock("This month", "Estimates by this app. A limit set at the provider is the only hard stop.") {
+        DetailBlock("This month", "Estimated usage. Set hard caps with your provider.") {
             Text(
                 if (limit > 0) "${Money.format(total)} of ${Money.format(limit)}" else Money.format(total),
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = MonoFont, fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Bold,
             )
             if (limit > 0) {
@@ -115,33 +115,30 @@ fun SpendingPage(nav: Navigator) {
         RowGroup(
             *listOfNotNull<@Composable () -> Unit>(
                 { ValueRow("Transcription", Money.format(shown.month.transcription)) },
-                { ValueRow("AI for notes and chat", Money.format(shown.month.ai)) },
+                { ValueRow("AI & chat", Money.format(shown.month.ai)) },
                 if (shown.month.paidByPlan > 0) {
-                    { ValueRow("Paid by your ElevenLabs plan, not counted", Money.format(shown.month.paidByPlan)) }
+                    { ValueRow("Covered by plan", Money.format(shown.month.paidByPlan)) }
                 } else {
                     null
                 },
                 if (shown.month.unknown > 0) {
-                    { ValueRow("Requests with unknown cost, not counted", "${shown.month.unknown}") }
+                    { ValueRow("Unpriced requests", "${shown.month.unknown}") }
                 } else {
                     null
                 },
-                { LinkRow("Monthly limit", if (limit > 0) Money.format(limit) else "No limit") { dialog = SpendingDialog.Limit } },
+                { LinkRow("Monthly limit", if (limit > 0) Money.format(limit) else "None") { dialog = SpendingDialog.Limit } },
             ).toTypedArray(),
         )
-        NoteBand("Anything that would go over the limit asks first.")
+        NoteBand("Asks before exceeding your monthly limit.")
 
         SectionBand("ElevenLabs credit")
         CreditRows(shown, onAdd = { dialog = SpendingDialog.AddCredit }, onCorrect = { dialog = SpendingDialog.Correct }) {
             dialog = SpendingDialog.Remove(it)
         }
-        NoteBand(
-            "The app can't read your balance. Enter the credit you buy, and it keeps count. Use outside this app isn't seen: " +
-                "correct the balance when it differs from the ElevenLabs site.",
-        )
+        NoteBand("Track credits you buy here; adjust anytime to match ElevenLabs.")
 
         if (models.isNotEmpty()) {
-            SectionBand("AI prices per million tokens")
+            SectionBand("AI prices / 1M tokens")
             RowGroup(
                 *models.map<String, @Composable () -> Unit> { model ->
                     {
@@ -152,16 +149,16 @@ fun SpendingPage(nav: Navigator) {
                     }
                 }.toTypedArray(),
             )
-            NoteBand("Without a price, requests still work, but they don't count toward the limit. You find it on your provider's site.")
+            NoteBand("Unpriced models still work but aren't counted toward limits.")
             if (models.any { Prices.hasOffPeak(provider, it) }) {
-                NoteBand("Ollama charges half for DeepSeek outside 12:00 to 18:00 UTC on weekdays, and the app follows that. A price you enter yourself is used at all hours.")
+                NoteBand("DeepSeek off-peak (50% off) applies automatically unless overridden.")
             }
         }
 
         if (shown.recent.isNotEmpty()) {
-            SectionBand("Last requests")
+            SectionBand("Recent")
             RowGroup(*shown.recent.map<UsageRow, @Composable () -> Unit> { row -> { UsageLine(row) } }.toTypedArray())
-            if (shown.recent.any { !it.settled }) NoteBand("No answer yet: still running, or the answer was lost. You may have been charged.")
+            if (shown.recent.any { !it.settled }) NoteBand("Pending requests haven't returned a final count yet.")
         }
     }
 

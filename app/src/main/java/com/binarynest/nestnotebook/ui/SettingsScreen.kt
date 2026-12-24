@@ -86,45 +86,36 @@ fun SettingsScreen(nav: Navigator) {
         WorkspaceHeader(
             email = backup.email,
             subtitle = when {
-                backup.email != null && backup.problem != null -> "Google Drive backup needs attention"
-                backup.email != null -> "Backed up to Google Drive"
-                else -> "Stored locally on this device"
+                backup.email != null && backup.problem != null -> "Backup needs attention"
+                backup.email != null -> "Backed up to Drive"
+                else -> "Stored on device"
             },
             onClick = { nav.settings(SettingsPage.BACKUP) },
         )
         SectionBand("Setup")
         RowGroup(
             { LinkRow("Transcription", if (hasScribeKey) "ElevenLabs" else "Not set up") { nav.settings(SettingsPage.TRANSCRIPTION) } },
-            { LinkRow("AI for notes and chat", if (hasAi) settings.provider.label else "Not set up") { nav.settings(SettingsPage.AI) } },
-            { LinkRow("Spending", spent?.let { Money.format(it.total) + " this month" }) { nav.settings(SettingsPage.SPENDING) } },
+            { LinkRow("AI & chat", if (hasAi) settings.provider.label else "Not set up") { nav.settings(SettingsPage.AI) } },
+            { LinkRow("Spending", spent?.let { Money.format(it.total) }) { nav.settings(SettingsPage.SPENDING) } },
         )
         SectionBand("Preferences")
-        RowGroup({
-            SwitchRow("Transcript notifications", notify) {
-                notify = it
-                settings.notifyTranscript = it
-            }
-        })
-        NoteBand(if (notify) "You get a notification when a transcription finishes or fails" else "No notification when a transcription finishes or fails")
-        RowGroup({
-            SwitchRow("Explain marked moments automatically", explain) {
-                explain = it
-                settings.explainMarks = it
-            }
-        })
-        NoteBand(
-            if (explain) {
-                "After a transcription, the passages where you pressed \"I'm lost\" go to your AI provider. Skipped when it would go over " +
-                    "your monthly limit or the model's price isn't known"
-            } else {
-                "Moments where you pressed \"I'm lost\" are explained when you ask for it"
-            },
-        )
         RowGroup(
-            { LinkRow("Theme", theme.label) { nav.settings(SettingsPage.THEME) } },
-            { LinkRow("Skip buttons", skipLabel(settings.skipSeconds)) { nav.settings(SettingsPage.SKIP) } },
             {
-                LinkRow("Android notification settings") {
+                SwitchRow("Transcript alerts", notify) {
+                    notify = it
+                    settings.notifyTranscript = it
+                }
+            },
+            {
+                SwitchRow("Auto-explain marked moments", explain) {
+                    explain = it
+                    settings.explainMarks = it
+                }
+            },
+            { LinkRow("Theme", theme.label) { nav.settings(SettingsPage.THEME) } },
+            { LinkRow("Skip interval", skipLabel(settings.skipSeconds)) { nav.settings(SettingsPage.SKIP) } },
+            {
+                LinkRow("System notifications") {
                     context.startActivity(
                         Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS)
                             .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName),
@@ -132,64 +123,68 @@ fun SettingsScreen(nav: Navigator) {
                 }
             },
         )
+        NoteBand("Auto-explain sends \"I'm lost\" marks to your AI provider after transcription.")
         SectionBand("Storage")
         RowGroup(
             {
-                LinkRow("Google Drive backup", if (backup.email == null) "Off" else if (backup.problem != null) "Needs attention" else "On") {
+                LinkRow("Google Drive backup", if (backup.email == null) "Off" else if (backup.problem != null) "Attention" else "On") {
                     nav.settings(SettingsPage.BACKUP)
                 }
             },
             {
-                LinkRow("Recordings on this phone", use?.let { Formatter.formatShortFileSize(context, it.recordings) }) {
+                LinkRow("Device storage", use?.let { Formatter.formatShortFileSize(context, it.recordings) }) {
                     nav.settings(SettingsPage.STORAGE)
                 }
             },
-            { LinkRow("Empty trash automatically", trashLabel(settings.trashDays)) { nav.settings(SettingsPage.TRASH) } },
-            { LinkRow("Open trash") { nav.trash() } },
+            { LinkRow("Auto-empty trash", trashLabel(settings.trashDays)) { nav.settings(SettingsPage.TRASH) } },
+            { LinkRow("Trash") { nav.trash() } },
         )
         SectionBand("Help")
-        RowGroup({ LinkRow("Show the tour again") { nav.tour() } })
-        NoteBand(
-            "Keys are encrypted with Android Keystore and stay on this phone. Recordings go to ElevenLabs, and transcripts and notes " +
-                "to the AI provider you choose here, when you ask for it or have marked a moment to explain. With backup on, copies also go to your own Google Drive.",
-        )
+        RowGroup({ LinkRow("App tour") { nav.tour() } })
+        NoteBand("API keys are encrypted on-device with Android Keystore.")
     }
 }
 
 @Composable
 private fun WorkspaceHeader(email: String?, subtitle: String, onClick: () -> Unit) {
-    Column(
-        Modifier
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = rowColor(),
+        modifier = Modifier
             .fillMaxWidth()
-            .background(rowColor())
-            .clickableRow(onClick)
-            .padding(horizontal = 20.dp, vertical = 22.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        val badgeText = email?.trim()?.take(1)?.uppercase() ?: "N"
-        Surface(
-            shape = CircleShape,
-            color = if (email != null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
-            contentColor = if (email != null) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier.size(64.dp),
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(badgeText, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            val badgeText = email?.trim()?.take(1)?.uppercase() ?: "N"
+            Surface(
+                shape = CircleShape,
+                color = if (email != null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                contentColor = if (email != null) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(62.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(badgeText, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                }
             }
+            Text(
+                email ?: "Notewren",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            StatusPill(
+                text = subtitle,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
         }
-        Text(
-            email ?: "Notewren",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-        )
-        StatusPill(
-            text = subtitle,
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
     }
-    RowDivider()
 }
 
 @Composable
@@ -201,35 +196,34 @@ fun SettingsPageScreen(page: SettingsPage, nav: Navigator) {
             ChoicePage(
                 "Theme", nav, theme, settings::setTheme,
                 listOf(
-                    Choice(ThemeChoice.SYSTEM, ThemeChoice.SYSTEM.label, "Changes when your phone switches between light and dark"),
-                    Choice(ThemeChoice.LIGHT, ThemeChoice.LIGHT.label, "Always crisp white"),
-                    Choice(ThemeChoice.DARK, ThemeChoice.DARK.label, "Always cool dark navy, easier on the eyes at night"),
+                    Choice(ThemeChoice.SYSTEM, ThemeChoice.SYSTEM.label, "Matches device"),
+                    Choice(ThemeChoice.LIGHT, ThemeChoice.LIGHT.label, "Light grouped"),
+                    Choice(ThemeChoice.DARK, ThemeChoice.DARK.label, "True black dark"),
                 ),
             )
         }
         SettingsPage.SKIP -> {
             var skip by remember { mutableStateOf(settings.skipSeconds) }
             ChoicePage(
-                "Skip buttons", nav, skip,
+                "Skip interval", nav, skip,
                 onPick = {
                     skip = it
                     settings.skipSeconds = it
                 },
                 listOf(5, 10, 15, 30).map { Choice(it, skipLabel(it), null) },
-                note = "How far the back and forward buttons jump during playback",
+                note = "Jump distance for back and forward playback buttons.",
             )
         }
         SettingsPage.TRASH -> {
             var days by remember { mutableStateOf(settings.trashDays) }
             ChoicePage(
-                "Empty trash automatically", nav, days,
+                "Auto-empty trash", nav, days,
                 onPick = {
                     days = it
                     settings.trashDays = it
                 },
-                listOf(7, 30, 90).map { Choice(it, trashLabel(it), "Things can be restored for $it days, then they are gone for good") } +
-                    Choice(0, trashLabel(0), "Deleted things stay in the trash until you remove them"),
-                note = "Checked when the app starts and when you open the trash",
+                listOf(7, 30, 90).map { Choice(it, trashLabel(it), null) } +
+                    Choice(0, trashLabel(0), "Keep until manually emptied"),
             )
         }
         SettingsPage.PROVIDER -> {
@@ -243,11 +237,10 @@ fun SettingsPageScreen(page: SettingsPage, nav: Navigator) {
                 ProviderPreset.entries.map { p ->
                     Choice(p, p.label, if (settings.llmKey(p).isNotEmpty()) "Key saved" else null)
                 },
-                note = "Each provider keeps its own key and model",
             )
         }
         SettingsPage.TRANSCRIPTION -> SettingsList("Transcription", nav) {
-            DetailBlock("ElevenLabs Scribe", "Turns recordings into text and tells speakers apart. You need your own key, and ElevenLabs charges for what you use.") {
+            DetailBlock("ElevenLabs Scribe", "Transcribes audio with speaker labels using your API key.") {
                 KeyField("ElevenLabs API key", settings.scribeKey) { settings.scribeKey = it }
             }
         }
@@ -262,16 +255,21 @@ fun SettingsPageScreen(page: SettingsPage, nav: Navigator) {
 private fun AiPage(nav: Navigator) {
     val settings = LocalContext.current.nest.settings
     val provider = remember { settings.provider }
-    SettingsList("AI for notes and chat", nav) {
-        DetailBlock("Provider", "Writes your notes, answers questions and finds tasks. You need your own key.")
-        LinkRow("AI provider", provider.label) { nav.settings(SettingsPage.PROVIDER) }
-        RowDivider()
-        Column(Modifier.background(rowColor()).padding(20.dp)) { ProviderSettings(provider) }
+    SettingsList("AI & chat", nav) {
+        SectionBand("Provider")
+        RowGroup({ LinkRow("AI provider", provider.label) { nav.settings(SettingsPage.PROVIDER) } })
+        BandGap()
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = rowColor(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        ) {
+            Column(Modifier.padding(18.dp)) { ProviderSettings(provider) }
+        }
         BandGap()
         DetailBlock(
-            "Source text",
-            "How much transcript text is sent with each question. A 90-minute lecture is very roughly 100,000 characters. " +
-                "Lower this if a model says the request is too long, or to spend less.",
+            "Context limit",
+            "Max transcript characters sent per request.",
         ) {
             var limit by remember { mutableStateOf(settings.maxSourceChars.toString()) }
             val tooLow = (limit.toIntOrNull() ?: 0) < MIN_SOURCE_CHARS
@@ -282,10 +280,10 @@ private fun AiPage(nav: Navigator) {
                     limit.toIntOrNull()?.takeIf { it >= MIN_SOURCE_CHARS }?.let { settings.maxSourceChars = it }
                 },
                 Modifier.fillMaxWidth(),
-                label = { Text("Most characters per question") },
+                label = { Text("Max characters") },
                 isError = tooLow,
                 supportingText = if (tooLow) {
-                    { Text("At least 5,000. The last valid number is still used.") }
+                    { Text("Minimum 5,000.") }
                 } else {
                     null
                 },
@@ -307,16 +305,16 @@ private fun StoragePage(nav: Navigator) {
     val context = LocalContext.current
     val use by rememberQuery { storageUse() }
     SettingsList("Storage", nav) {
-        DetailBlock("On this phone", "Recordings take the most space. What you delete here for good also leaves your backup.")
+        DetailBlock("Device storage", "Deleted recordings are also removed from Drive backup.")
         use?.let { u ->
             RowGroup(
                 { ValueRow("Recordings", Formatter.formatShortFileSize(context, u.recordings)) },
-                { ValueRow("Of which in the trash", Formatter.formatShortFileSize(context, u.trashed)) },
-                { ValueRow("Free on this phone", Formatter.formatShortFileSize(context, u.free)) },
+                { ValueRow("In trash", Formatter.formatShortFileSize(context, u.trashed)) },
+                { ValueRow("Available", Formatter.formatShortFileSize(context, u.free)) },
             )
         }
         BandGap()
-        RowGroup({ LinkRow("Open trash") { nav.trash() } })
+        RowGroup({ LinkRow("Trash") { nav.trash() } })
     }
 }
 
@@ -453,8 +451,8 @@ private fun ProviderSettings(provider: ProviderPreset) {
                 settings.setChatModel(provider, it)
             },
             Modifier.fillMaxWidth(),
-            label = { Text("Model for chat (optional)") },
-            supportingText = { Text("A cheaper model saves the most here. Empty uses the model above.") },
+            label = { Text("Chat model (optional)") },
+            supportingText = { Text("Defaults to main model if empty.") },
             trailingIcon = { IconAction(R.drawable.ic_search, "Choose a model for chat", enabled = !busy) { chooseModel(LlmPurpose.CHAT) } },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),

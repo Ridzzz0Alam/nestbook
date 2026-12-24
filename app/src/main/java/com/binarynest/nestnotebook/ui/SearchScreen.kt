@@ -105,7 +105,7 @@ fun SearchScreen(nav: Navigator) {
                         value = text,
                         onValueChange = { text = it },
                         modifier = Modifier.weight(1f).focusRequester(focus),
-                        placeholder = { Text("Search recordings and notes", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        placeholder = { Text("Search…", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.size(20.dp)) },
                         trailingIcon = if (text.isEmpty()) null else ({ IconAction(R.drawable.ic_close, "Clear") { text = "" } }),
                         singleLine = true,

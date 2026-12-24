@@ -10,13 +10,30 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.binarynest.nestnotebook.R
 import com.binarynest.nestnotebook.data.ThemeChoice
 import kotlin.math.abs
 
-// Crisp Otter-inspired palette: pure white canvas, cool neutral surfaces, electric cobalt blue,
-// and a deep cool navy-slate dark mode. Every text/surface pair is verified in ThemeTest.
+// iOS-inspired grouped design system: #F2F2F7 cool grouped canvas with pure white inset cards in light mode,
+// true black #000000 canvas with #1C1C1E elevated cards in dark mode, paired with Notewren Cobalt (#094DFF)
+// and bundled Inter + JetBrains Mono typography. Every text/surface pair is verified in ThemeTest.
+
+val InterFont = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold),
+)
+
+val MonoFont = FontFamily(
+    Font(R.font.jetbrains_mono_regular, FontWeight.Normal),
+    Font(R.font.jetbrains_mono_medium, FontWeight.Medium),
+    Font(R.font.jetbrains_mono_semibold, FontWeight.SemiBold),
+)
 
 /** Colours with a meaning that Material's scheme has no place for. */
 @Immutable
@@ -40,63 +57,63 @@ class NestColors(
 internal val lightScheme = lightColorScheme(
     primary = Color(0xFF094DFF),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFE8F0FF),
+    primaryContainer = Color(0xFFE4EDFF),
     onPrimaryContainer = Color(0xFF062B8F),
     secondary = Color(0xFF4B5565),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFEEF2F8),
-    onSecondaryContainer = Color(0xFF1E293B),
+    secondaryContainer = Color(0xFFE9EDF5),
+    onSecondaryContainer = Color(0xFF1C2434),
     tertiary = Color(0xFF7C2AE8),
     onTertiary = Color(0xFFFFFFFF),
     tertiaryContainer = Color(0xFFF3E8FF),
     onTertiaryContainer = Color(0xFF4C1D95),
-    background = Color(0xFFFFFFFF),
-    onBackground = Color(0xFF111827),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF111827),
-    surfaceVariant = Color(0xFFF1F4F9),
-    onSurfaceVariant = Color(0xFF4F5B6E),
+    background = Color(0xFFF2F2F7),
+    onBackground = Color(0xFF000000),
+    surface = Color(0xFFF2F2F7),
+    onSurface = Color(0xFF000000),
+    surfaceVariant = Color(0xFFE5E5EA),
+    onSurfaceVariant = Color(0xFF4A4E5A),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF6F8FC),
-    surfaceContainer = Color(0xFFEEF2F7),
-    surfaceContainerHigh = Color(0xFFE5EAF2),
-    surfaceContainerHighest = Color(0xFFDCE2EC),
-    outline = Color(0xFF7E8A9E),
-    outlineVariant = Color(0xFFE4E8F1),
-    error = Color(0xFFD92D20),
+    surfaceContainerLow = Color(0xFFF2F2F7),
+    surfaceContainer = Color(0xFFE5E5EA),
+    surfaceContainerHigh = Color(0xFFDCDCE2),
+    surfaceContainerHighest = Color(0xFFD1D1D6),
+    outline = Color(0xFF6E717C),
+    outlineVariant = Color(0xFFE5E5EA),
+    error = Color(0xFFCC1F1A),
     onError = Color(0xFFFFFFFF),
     errorContainer = Color(0xFFFEECEB),
-    onErrorContainer = Color(0xFF8A1C14),
+    onErrorContainer = Color(0xFF8A1410),
 )
 
-// Cards and settings rows use surfaceContainerLowest, elevated subtly above the deep navy background.
+// True black iOS dark mode with #1C1C1E elevated inset grouped containers.
 internal val darkScheme = darkColorScheme(
-    primary = Color(0xFF78A9FF),
-    onPrimary = Color(0xFF041E5C),
-    primaryContainer = Color(0xFF162C54),
-    onPrimaryContainer = Color(0xFFDCE9FF),
-    secondary = Color(0xFF9BA8BE),
-    onSecondary = Color(0xFF182230),
-    secondaryContainer = Color(0xFF233042),
-    onSecondaryContainer = Color(0xFFDCE4F0),
+    primary = Color(0xFF78ABFF),
+    onPrimary = Color(0xFF001A4D),
+    primaryContainer = Color(0xFF132A52),
+    onPrimaryContainer = Color(0xFFDDEAFF),
+    secondary = Color(0xFF9EA0AA),
+    onSecondary = Color(0xFF18191D),
+    secondaryContainer = Color(0xFF26262A),
+    onSecondaryContainer = Color(0xFFE5E5EA),
     tertiary = Color(0xFFD09BFF),
     onTertiary = Color(0xFF380D6B),
     tertiaryContainer = Color(0xFF341B54),
     onTertiaryContainer = Color(0xFFF0DBFF),
-    background = Color(0xFF121A24),
-    onBackground = Color(0xFFF0F4FA),
-    surface = Color(0xFF121A24),
-    onSurface = Color(0xFFF0F4FA),
-    surfaceVariant = Color(0xFF222E3E),
-    onSurfaceVariant = Color(0xFF9FAEC4),
-    surfaceContainerLowest = Color(0xFF1B2635),
-    surfaceContainerLow = Color(0xFF141D28),
-    surfaceContainer = Color(0xFF202C3C),
-    surfaceContainerHigh = Color(0xFF28364A),
-    surfaceContainerHighest = Color(0xFF32435A),
-    outline = Color(0xFF78889F),
-    outlineVariant = Color(0xFF2B3A4E),
-    error = Color(0xFFFF8F87),
+    background = Color(0xFF000000),
+    onBackground = Color(0xFFFFFFFF),
+    surface = Color(0xFF000000),
+    onSurface = Color(0xFFFFFFFF),
+    surfaceVariant = Color(0xFF2C2C2E),
+    onSurfaceVariant = Color(0xFFA8A8B2),
+    surfaceContainerLowest = Color(0xFF1C1C1E),
+    surfaceContainerLow = Color(0xFF121214),
+    surfaceContainer = Color(0xFF2C2C2E),
+    surfaceContainerHigh = Color(0xFF363639),
+    surfaceContainerHighest = Color(0xFF444448),
+    outline = Color(0xFF8E8E93),
+    outlineVariant = Color(0xFF38383A),
+    error = Color(0xFFFF857D),
     onError = Color(0xFF520704),
     errorContainer = Color(0xFF4D1715),
     onErrorContainer = Color(0xFFFFDAD6),
@@ -106,10 +123,10 @@ internal val lightNestColors = NestColors(
     success = Color(0xFF15803D),
     successContainer = Color(0xFFDCFCE7),
     onSuccessContainer = Color(0xFF14532D),
-    recording = Color(0xFFDC2626),
+    recording = Color(0xFFD12026),
     onRecording = Color(0xFFFFFFFF),
-    recordingContainer = Color(0xFFFEE8E7),
-    onRecordingContainer = Color(0xFF991B1B),
+    recordingContainer = Color(0xFFFEECEC),
+    onRecordingContainer = Color(0xFF8E1418),
     highlight = Color(0xFFFEF3C7),
     highlightBorder = Color(0xFFF59E0B),
     spokenWord = Color(0xFFD6E6FF),
@@ -153,14 +170,94 @@ val nestColors: NestColors
 
 private val NestTypography = Typography().let { base ->
     base.copy(
-        headlineMedium = base.headlineMedium.copy(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
-        headlineSmall = base.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.35).sp),
-        titleLarge = base.titleLarge.copy(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
-        titleMedium = base.titleMedium.copy(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.15).sp),
-        titleSmall = base.titleSmall.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.05).sp),
-        bodyLarge = base.bodyLarge.copy(fontSize = 15.5.sp, lineHeight = 23.sp),
-        bodyMedium = base.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
-        labelLarge = base.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+        displayLarge = base.displayLarge.copy(fontFamily = InterFont, fontWeight = FontWeight.Bold),
+        displayMedium = base.displayMedium.copy(fontFamily = InterFont, fontWeight = FontWeight.Bold),
+        displaySmall = base.displaySmall.copy(
+            fontFamily = InterFont,
+            fontSize = 32.sp,
+            lineHeight = 38.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.6).sp,
+        ),
+        headlineLarge = base.headlineLarge.copy(
+            fontFamily = InterFont,
+            fontSize = 28.sp,
+            lineHeight = 34.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.5).sp,
+        ),
+        headlineMedium = base.headlineMedium.copy(
+            fontFamily = InterFont,
+            fontSize = 26.sp,
+            lineHeight = 32.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.45).sp,
+        ),
+        headlineSmall = base.headlineSmall.copy(
+            fontFamily = InterFont,
+            fontSize = 22.sp,
+            lineHeight = 28.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.35).sp,
+        ),
+        titleLarge = base.titleLarge.copy(
+            fontFamily = InterFont,
+            fontSize = 20.sp,
+            lineHeight = 26.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.3).sp,
+        ),
+        titleMedium = base.titleMedium.copy(
+            fontFamily = InterFont,
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.15).sp,
+        ),
+        titleSmall = base.titleSmall.copy(
+            fontFamily = InterFont,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.05).sp,
+        ),
+        bodyLarge = base.bodyLarge.copy(
+            fontFamily = InterFont,
+            fontSize = 15.5.sp,
+            lineHeight = 23.sp,
+            fontWeight = FontWeight.Normal,
+        ),
+        bodyMedium = base.bodyMedium.copy(
+            fontFamily = InterFont,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Normal,
+        ),
+        bodySmall = base.bodySmall.copy(
+            fontFamily = InterFont,
+            fontSize = 12.5.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Normal,
+        ),
+        labelLarge = base.labelLarge.copy(
+            fontFamily = InterFont,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+        ),
+        labelMedium = base.labelMedium.copy(
+            fontFamily = InterFont,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.Medium,
+        ),
+        labelSmall = base.labelSmall.copy(
+            fontFamily = InterFont,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.1.sp,
+        ),
     )
 }
 

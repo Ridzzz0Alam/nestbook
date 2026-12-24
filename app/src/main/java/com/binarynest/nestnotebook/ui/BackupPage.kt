@@ -127,19 +127,15 @@ fun BackupPage(nav: Navigator) {
     SettingsList("Google Drive backup", nav) {
         if (state.email == null) {
             DetailBlock(
-                "Keep a copy in your Google Drive",
-                "New recordings, transcripts, notes, tasks and chats are copied to a \"Notewren\" folder in your Drive by themselves. " +
-                    "If you lose this phone, sign in on a new one to get them back.",
+                "Back up to Google Drive",
+                "Syncs recordings, transcripts, and notes to a Notewren folder in Drive.",
             ) {
                 NestPrimaryButton(onClick = ::signIn, enabled = busy == null, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     Text("Sign in with Google", fontWeight = FontWeight.SemiBold)
                 }
                 BackupMessages(busy, error)
             }
-            NoteBand(
-                "Notewren can only open files it put in your Drive itself, nothing else there. The copies are stored by Google and use your " +
-                    "Google storage. Your API keys are never included.",
-            )
+            NoteBand("Uses your Drive storage. API keys are never uploaded.")
             return@SettingsList
         }
         val doing = busy ?: status
@@ -191,7 +187,7 @@ fun BackupPage(nav: Navigator) {
             },
             { LinkRow("Turn off backup") { stopping = true } },
         )
-        NoteBand("Backs up a few minutes after a change, and once a day. Your API keys are never included.")
+        NoteBand("Backs up automatically. API keys are never uploaded.")
     }
 
     copies?.let { list ->
@@ -221,8 +217,8 @@ fun BackupPage(nav: Navigator) {
     }
     restoring?.let { copy ->
         ConfirmDialog(
-            "Restore this backup?",
-            "Everything in it that isn't on this phone is added. Nothing here is changed or removed. Things you deleted since then come back.",
+            "Restore backup?",
+            "Missing items will be added to this device.",
             "Restore", onDismiss = { restoring = null },
         ) {
             settings.updateBackup { it.copy(restored = null) }
@@ -232,7 +228,7 @@ fun BackupPage(nav: Navigator) {
     if (stopping) {
         ConfirmDialog(
             "Turn off backup?",
-            "New recordings and notes will only be on this phone. The copies already in your Google Drive stay there.",
+            "Existing copies stay in Google Drive.",
             "Turn off", onDismiss = { stopping = false },
         ) {
             BackupWorker.stop(app)

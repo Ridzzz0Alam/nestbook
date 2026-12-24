@@ -121,8 +121,8 @@ H1 to H6 are free. The others **cost money**.
 | H6 | With backup on, look at the last backup time after a chat answer | The answer itself is backed up. The cost list isn't in the backup | |
 | H7 | Enter your real ElevenLabs balance, then transcribe one lecture | The balance here and on their site fall by the same amount | |
 | H8 | Create a note, and compare the cost with your AI provider's usage page | About the same | |
-| H9 | Choose a second model for chat, then ask a question and create a note | Last requests shows the right model for each | |
-| H10 | Force stop the app while a transcription uploads, then open it | It continues or fails with a message. Last requests shows it only once | |
+| H9 | Choose a second model for chat, then ask a question and create a note | Recent shows the right model for each | |
+| H10 | Force stop the app while a transcription uploads, then open it | It continues or fails with a message. Recent shows it only once | |
 
 ### I. "I'm lost" (new in 0.3.0)
 
@@ -136,7 +136,7 @@ I1 to I6 are free. The others **cost money**. I8 needs a known price for your AI
 | I4 | Mark, pause, press "I'm lost", resume, wait 15 seconds, mark | Nothing is marked while paused. Both times match what you hear | |
 | I5 | Force stop the app while recording, then open it | The recording and its marks are there | |
 | I6 | Open that recording before transcribing it | The marked times are listed and can be played | |
-| I7 | Turn off "Explain marked moments automatically" and transcribe | Nothing is explained until you press Explain in the Marked tab | |
+| I7 | Turn off "Auto-explain marked moments" and transcribe | Nothing is explained until you press Explain in the Marked tab | |
 | I8 | Turn it on again and transcribe a recording with two marks | Both are explained within a few minutes. Spending shows one request for them | |
 | I9 | Read an explanation | It is about the right moment, its links work, and additions start with "Not from the lecture:" | |
 | I10 | Press "I get it now" | The moment moves down, and the count on the home screen goes down by one | |

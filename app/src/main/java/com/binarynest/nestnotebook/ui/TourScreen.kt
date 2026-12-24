@@ -38,20 +38,20 @@ private class TourPage(val icon: Int, val title: String, val text: String)
 
 private val pages = listOf(
     TourPage(
-        R.drawable.ic_folder, "One notebook per subject",
-        "Make a notebook for each course or project. Group them in folders when the list gets long.",
+        R.drawable.ic_folder, "Organize by subject",
+        "One notebook per class or project.",
     ),
     TourPage(
-        R.drawable.ic_mic, "Record, or bring your own audio",
-        "Recording goes on with the screen off. You can also share a sound file to Notewren from another app.",
+        R.drawable.ic_mic, "Record anywhere",
+        "Records with the screen off, or import audio.",
     ),
     TourPage(
-        R.drawable.ic_sparkles, "Transcripts, notes and answers",
-        "Add your own ElevenLabs and AI keys in Settings to get transcripts, summaries and tasks that link back to the moment they were said.",
+        R.drawable.ic_sparkles, "Transcripts & AI",
+        "Add your API keys in Settings for summaries and Q&A.",
     ),
     TourPage(
-        R.drawable.ic_check, "Your recordings stay on this phone",
-        "Nothing is sent anywhere until you ask for a transcript or an AI answer. There is no backup, so export what matters.",
+        R.drawable.ic_check, "Private on device",
+        "Audio stays local until you transcribe or back up.",
     ),
 )
 

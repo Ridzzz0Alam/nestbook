@@ -144,7 +144,7 @@ fun TopBar(
                 IconAction(
                     icon = R.drawable.ic_back,
                     label = "Back",
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = MaterialTheme.colorScheme.primary,
                     onClick = onBack,
                 )
             }
@@ -223,7 +223,7 @@ data class DockAction(
 )
 
 /**
- * Bottom dock with a round record button in the middle, flanked by quick actions.
+ * Floating iOS frosted-pill dock with the circular Record orb centered between left and right actions.
  */
 @Composable
 fun NestBottomDock(
@@ -235,29 +235,37 @@ fun NestBottomDock(
     recordContentColor: Color = MaterialTheme.colorScheme.onPrimary,
     onRecord: () -> Unit,
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.background,
-        modifier = Modifier.fillMaxWidth(),
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.92f))
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        Column(Modifier.navigationBarsPadding()) {
-            HorizontalDivider(thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        Surface(
+            shape = RoundedCornerShape(32.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.96f),
+            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)),
+            shadowElevation = 6.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 left.forEach { DockActionButton(it, Modifier.weight(1f)) }
 
-                // Crisp circular Otter-style record button.
+                // Centered signature circular Record orb.
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.padding(horizontal = 6.dp),
                 ) {
                     Box(
                         Modifier
-                            .size(60.dp)
+                            .size(58.dp)
                             .clip(CircleShape)
                             .background(recordColor.copy(alpha = 0.12f)),
                     )
@@ -266,15 +274,21 @@ fun NestBottomDock(
                         shape = CircleShape,
                         color = recordColor,
                         contentColor = recordContentColor,
+                        shadowElevation = 6.dp,
                         modifier = Modifier
-                            .size(52.dp)
-                            .shadow(6.dp, CircleShape, ambientColor = recordColor.copy(alpha = 0.45f), spotColor = recordColor.copy(alpha = 0.45f)),
+                            .size(50.dp)
+                            .shadow(
+                                elevation = 8.dp,
+                                shape = CircleShape,
+                                ambientColor = recordColor.copy(alpha = 0.45f),
+                                spotColor = recordColor.copy(alpha = 0.45f),
+                            ),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 painterResource(recordIcon),
                                 contentDescription = recordLabel,
-                                modifier = Modifier.size(24.dp),
+                                modifier = Modifier.size(23.dp),
                             )
                         }
                     }
@@ -289,31 +303,79 @@ fun NestBottomDock(
 @Composable
 private fun DockActionButton(action: DockAction, modifier: Modifier = Modifier) {
     val tint = if (action.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    val pillBg = if (action.active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
     val scale = LocalDensity.current.fontScale
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(24.dp))
+            .background(pillBg)
             .selectable(action.active, role = Role.Tab, onClick = action.onClick)
-            .padding(vertical = 6.dp),
+            .padding(vertical = 7.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Icon(
             painterResource(action.icon),
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(20.dp),
         )
         Text(
             action.label,
             style = MaterialTheme.typography.labelSmall,
-            // Five labels share the width, so they only grow a little with the text size.
-            fontSize = MaterialTheme.typography.labelSmall.fontSize * (minOf(scale, 1.1f) / scale),
+            fontSize = MaterialTheme.typography.labelSmall.fontSize * (minOf(scale, 1.08f) / scale),
             fontWeight = if (action.active) FontWeight.SemiBold else FontWeight.Medium,
             color = tint,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/** Native iOS-style segmented control with an elevated white/dark active thumb. */
+@Composable
+fun IosSegmentedControl(
+    labels: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(11.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            labels.forEachIndexed { index, label ->
+                val isSelected = index == selected
+                Surface(
+                    shape = RoundedCornerShape(8.5.dp),
+                    color = if (isSelected) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent,
+                    shadowElevation = if (isSelected) 1.5.dp else 0.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.5.dp))
+                        .selectable(isSelected, role = Role.Tab) { onSelect(index) },
+                ) {
+                    Box(
+                        Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -441,9 +503,9 @@ fun ConfirmDialog(title: String, text: String, action: String, onDismiss: () -> 
 fun DeleteNotebookDialog(notebook: Notebook, onDismiss: () -> Unit, onDelete: () -> Unit) {
     val context = LocalContext.current
     ConfirmDialog(
-        "Move \"${notebook.name}\" to the trash?",
-        "Its recordings, transcripts, notes, tasks and chat go with it. You can restore it from Trash.",
-        "Move to trash", onDismiss,
+        "Move \"${notebook.name}\" to Trash?",
+        "You can restore it later from Trash.",
+        "Move to Trash", onDismiss,
     ) {
         if (RecorderService.state.value != RecorderState.Idle) context.toast("Stop the recording first.") else onDelete()
     }
@@ -555,8 +617,8 @@ fun rememberRecordStarter(onStarted: ((Long) -> Unit)? = null): (Long) -> Unit {
     if (askConsent && consentTarget != null) {
         ConfirmDialog(
             "Before you record",
-            "Tell people that you are recording, and ask the lecturer first. Many countries and universities require it.",
-            "I understand",
+            "Make sure people know you're recording.",
+            "Continue",
             onDismiss = { askConsent = false },
         ) {
             context.nest.settings.consentSeen = true
@@ -664,6 +726,7 @@ private fun Inlines(block: MdBlock, style: TextStyle, labels: Map<SourceRef, Str
         style = SpanStyle(
             color = MaterialTheme.colorScheme.onPrimaryContainer,
             background = MaterialTheme.colorScheme.primaryContainer,
+            fontFamily = MonoFont,
             fontWeight = FontWeight.SemiBold,
         ),
     )
@@ -679,7 +742,7 @@ private fun Inlines(block: MdBlock, style: TextStyle, labels: Map<SourceRef, Str
                     SpanStyle(
                         fontWeight = if (part.bold) FontWeight.Bold else null,
                         fontStyle = if (part.italic) FontStyle.Italic else null,
-                        fontFamily = if (part.code) FontFamily.Monospace else null,
+                        fontFamily = if (part.code) MonoFont else null,
                         background = if (part.code) codeBg else Color.Unspecified,
                     ),
                 ) { append(part.text) }

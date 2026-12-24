@@ -75,6 +75,8 @@ To add a provider with an OpenAI-compatible API, add one line to `ProviderPreset
 
 Two choices differ from the original plan. The app uses Android's built-in SQLite, HTTP and media player instead of Room, Hilt, OkHttp and Media3, because fewer build plugins means less that can go wrong in a project that couldn't be built where it was written. AI notes are Markdown with checked citations instead of JSON.
 
+The fonts Inter and JetBrains Mono are used under the SIL Open Font License. The licence texts are in `app/src/main/assets/licenses`.
+
 ## Privacy
 
 See the [privacy policy](PRIVACY.md).

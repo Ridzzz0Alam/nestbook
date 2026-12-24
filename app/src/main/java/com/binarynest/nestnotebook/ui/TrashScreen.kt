@@ -147,10 +147,10 @@ fun TrashScreen(nav: Navigator) {
                 Column {
                     BigTitle("Trash")
                     Text(
-                        if (days > 0) "Things that have been here for more than $days days are deleted automatically." else "Things stay here until you remove them.",
-                        style = MaterialTheme.typography.bodyMedium,
+                        if (days > 0) "Auto-deletes after $days days." else "Kept until emptied.",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
                     )
                     if (items.isNotEmpty()) Row(
                         Modifier.fillMaxWidth().padding(horizontal = 4.dp),
