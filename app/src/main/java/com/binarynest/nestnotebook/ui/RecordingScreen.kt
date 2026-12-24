@@ -1,6 +1,5 @@
 package com.binarynest.nestnotebook.ui
 
-import androidx.compose.ui.semantics.onClick
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -32,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
@@ -66,6 +66,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -81,23 +82,28 @@ import com.binarynest.nestnotebook.R
 import com.binarynest.nestnotebook.ai.AiStatus
 import com.binarynest.nestnotebook.ai.SourceChoice
 import com.binarynest.nestnotebook.ai.TranscribeWorker
+import com.binarynest.nestnotebook.ai.TranscriptionCheck
 import com.binarynest.nestnotebook.core.Citations
 import com.binarynest.nestnotebook.core.Export
 import com.binarynest.nestnotebook.core.Keyterms
+import com.binarynest.nestnotebook.core.Money
+import com.binarynest.nestnotebook.core.Prices
 import com.binarynest.nestnotebook.core.Recording
 import com.binarynest.nestnotebook.core.RecordingStatus
 import com.binarynest.nestnotebook.core.SearchText
 import com.binarynest.nestnotebook.core.Segment
 import com.binarynest.nestnotebook.core.SegmentAnnotation
 import com.binarynest.nestnotebook.core.SourceRef
+import com.binarynest.nestnotebook.core.SpendDecision
 import com.binarynest.nestnotebook.core.StudyTool
 import com.binarynest.nestnotebook.core.Task
 import com.binarynest.nestnotebook.core.WordIndex
 import com.binarynest.nestnotebook.core.formatTime
 import com.binarynest.nestnotebook.core.speakerLabel
 import com.binarynest.nestnotebook.nest
-import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val SUMMARY = 0
 private const val TRANSCRIPT = 1
@@ -293,7 +299,7 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
             }
 
             val status = statuses[recording.notebookId] ?: AiStatus()
-            AiStatusBar(status) { context.nest.aiJobs.clearError(recording.notebookId) }
+            AiStatusBar(status, recording.notebookId)
 
             AnimatedVisibility(visible = searching && done && tab == TRANSCRIPT) {
                 TranscriptSearchBar(
@@ -945,8 +951,20 @@ fun TranscribeSheet(recording: Recording, onDismiss: () -> Unit) {
     var speakers by rememberSaveable { mutableStateOf(true) }
     val cleanTerms = Keyterms.clean(notebook?.firstOrNull()?.keyterms.orEmpty())
     val withTerms = cleanTerms.isNotEmpty()
-    // ElevenLabs' list price in December 2026: $0.20 an hour, and 25% more with custom terms.
-    val cost = recording.durationMs / 3_600_000.0 * 0.20 * (if (withTerms) 1.25 else 1.0)
+    val cost = remember(withTerms) { Prices.scribe(recording.durationMs, withTerms, System.currentTimeMillis()) }
+    val scope = rememberCoroutineScope()
+    var lowCredit by remember { mutableStateOf<TranscriptionCheck?>(null) }
+    var overLimit by remember { mutableStateOf<SpendDecision.OverLimit?>(null) }
+
+    fun start(goOver: Boolean) {
+        onDismiss()
+        TranscribeWorker.enqueue(context, recording.id, speakers, goOver)
+        context.toast("Transcription starts as soon as there is a connection.")
+    }
+
+    fun askAboutLimit(check: TranscriptionCheck) {
+        if (check.overLimit != null) overLimit = check.overLimit else start(goOver = false)
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -971,7 +989,7 @@ fun TranscribeSheet(recording: Recording, onDismiss: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusPill(text = "Length ${formatTime(recording.durationMs)}")
                 StatusPill(
-                    text = String.format(Locale.ROOT, "Est. ~$%.2f", cost),
+                    text = "Est. ${Money.format(cost)}",
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
@@ -1023,12 +1041,14 @@ fun TranscribeSheet(recording: Recording, onDismiss: () -> Unit) {
             }
             NestPrimaryButton(
                 onClick = {
-                    onDismiss()
                     if (context.nest.settings.scribeKey.isEmpty()) {
+                        onDismiss()
                         context.toast("Add your ElevenLabs API key in Settings first.")
                     } else {
-                        TranscribeWorker.enqueue(context, recording.id, speakers)
-                        context.toast("Transcription starts as soon as there is a connection.")
+                        scope.launch {
+                            val check = withContext(Dispatchers.IO) { context.nest.spending.checkTranscription(recording.durationMs, withTerms) }
+                            if (check.creditLeft != null) lowCredit = check else askAboutLimit(check)
+                        }
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -1037,6 +1057,38 @@ fun TranscribeSheet(recording: Recording, onDismiss: () -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 Text("Start transcription", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 2.dp))
             }
+        }
+    }
+    lowCredit?.let { check ->
+        AlertDialog(
+            onDismissRequest = { lowCredit = null },
+            shape = RoundedCornerShape(22.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            title = { Text("Not enough ElevenLabs credit", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "This needs about ${Money.format(check.cost)}, and by this app's count you have ${Money.format(check.creditLeft ?: 0)} left.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    lowCredit = null
+                    askAboutLimit(check)
+                }) { Text("Try anyway") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    lowCredit = null
+                    context.openElevenLabs()
+                }) { Text("Add credit", fontWeight = FontWeight.SemiBold) }
+            },
+        )
+    }
+    overLimit?.let { over ->
+        OverLimitDialog(over.text, onCancel = { overLimit = null }) {
+            overLimit = null
+            start(goOver = true)
         }
     }
 }

@@ -50,16 +50,21 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.binarynest.nestnotebook.R
 import com.binarynest.nestnotebook.core.LlmMessage
+import com.binarynest.nestnotebook.core.Money
+import com.binarynest.nestnotebook.core.MonthSpend
+import com.binarynest.nestnotebook.core.OverLimitException
 import com.binarynest.nestnotebook.core.ProviderPreset
+import com.binarynest.nestnotebook.data.LlmPurpose
 import com.binarynest.nestnotebook.data.ThemeChoice
 import com.binarynest.nestnotebook.nest
 import java.io.IOException
+import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The pages behind the rows on the settings screen. */
-enum class SettingsPage { THEME, SKIP, TRANSCRIPTION, AI, PROVIDER, STORAGE, TRASH, BACKUP }
+enum class SettingsPage { THEME, SKIP, TRANSCRIPTION, AI, PROVIDER, SPENDING, STORAGE, TRASH, BACKUP }
 
 @Composable
 fun SettingsScreen(nav: Navigator) {
@@ -68,6 +73,9 @@ fun SettingsScreen(nav: Navigator) {
     val theme by settings.theme.collectAsStateWithLifecycle()
     val use by rememberQuery { storageUse() }
     val backup by settings.backup.collectAsStateWithLifecycle()
+    val spent by remember {
+        context.nest.repository.observeSpending { MonthSpend.of(usage(), credits(), System.currentTimeMillis(), ZoneId.systemDefault()) }
+    }.collectAsStateWithLifecycle(initialValue = null)
     var notify by remember { mutableStateOf(settings.notifyTranscript) }
     // Read again each time this screen is shown, so they are current after a visit to a page.
     val hasScribeKey = remember { settings.scribeKey.isNotEmpty() }
@@ -87,6 +95,7 @@ fun SettingsScreen(nav: Navigator) {
         RowGroup(
             { LinkRow("Transcription", if (hasScribeKey) "ElevenLabs" else "Not set up") { nav.settings(SettingsPage.TRANSCRIPTION) } },
             { LinkRow("AI for notes and chat", if (hasAi) settings.provider.label else "Not set up") { nav.settings(SettingsPage.AI) } },
+            { LinkRow("Spending", spent?.let { Money.format(it.total) + " this month" }) { nav.settings(SettingsPage.SPENDING) } },
         )
         SectionBand("Preferences")
         RowGroup({
@@ -228,6 +237,7 @@ fun SettingsPageScreen(page: SettingsPage, nav: Navigator) {
             }
         }
         SettingsPage.AI -> AiPage(nav)
+        SettingsPage.SPENDING -> SpendingPage(nav)
         SettingsPage.STORAGE -> StoragePage(nav)
         SettingsPage.BACKUP -> BackupPage(nav)
     }
@@ -335,11 +345,16 @@ private data class TestResult(val ok: Boolean, val text: String)
 
 @Composable
 private fun ProviderSettings(provider: ProviderPreset) {
-    val settings = LocalContext.current.nest.settings
+    val app = LocalContext.current.nest
+    val settings = app.settings
     val scope = rememberCoroutineScope()
     var model by remember { mutableStateOf(settings.model(provider)) }
     var url by remember { mutableStateOf(settings.customBaseUrl) }
+    var chatModel by remember { mutableStateOf(settings.chatModel(provider)) }
     var models by remember { mutableStateOf<List<String>?>(null) }
+    /** Which of the two models the open list is for. */
+    var picking by remember { mutableStateOf(LlmPurpose.NOTES) }
+    var overLimit by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<TestResult?>(null) }
 
@@ -350,6 +365,9 @@ private fun ProviderSettings(provider: ProviderPreset) {
             result = withContext(Dispatchers.IO) {
                 try {
                     block()
+                } catch (e: OverLimitException) {
+                    overLimit = e.over.text
+                    null
                 } catch (_: IOException) {
                     TestResult(false, "No answer from the provider. Check the address and your connection.")
                 } catch (e: Exception) {
@@ -358,6 +376,22 @@ private fun ProviderSettings(provider: ProviderPreset) {
             }
             busy = false
         }
+    }
+
+    fun chooseModel(purpose: LlmPurpose) = attempt {
+        val base = settings.baseUrl(provider)
+        check(base.startsWith("https://")) { "The address must start with https://" }
+        picking = purpose
+        models = provider.create(base, settings.llmKey(provider), "").listModels()
+        if (models!!.isEmpty()) TestResult(false, "The provider sent no models. Type the name yourself.") else null
+    }
+
+    fun test(goOver: Boolean) = attempt {
+        val replies = LlmPurpose.entries.map(settings::activeLlm).distinctBy { it.model }.map { llm ->
+            val answer = app.spending.ask(llm, "Answer with one word.", listOf(LlmMessage(true, "Say OK.")), outputGuess = 100, goOver)
+            "${llm.model} replied: ${answer.trim().take(60)}"
+        }
+        TestResult(true, "Connected. " + replies.joinToString("\n"))
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -397,30 +431,36 @@ private fun ProviderSettings(provider: ProviderPreset) {
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
             ),
         )
+        OutlinedTextField(
+            chatModel,
+            {
+                chatModel = it
+                settings.setChatModel(provider, it)
+            },
+            Modifier.fillMaxWidth(),
+            label = { Text("Model for chat (optional)") },
+            supportingText = { Text("A cheaper model saves the most here. Empty uses the model above.") },
+            trailingIcon = { IconAction(R.drawable.ic_search, "Choose a model for chat", enabled = !busy) { chooseModel(LlmPurpose.CHAT) } },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            ),
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             NestTonalButton(
                 enabled = !busy,
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
-                onClick = {
-                    attempt {
-                        val base = settings.baseUrl(provider)
-                        check(base.startsWith("https://")) { "The address must start with https://" }
-                        models = provider.create(base, settings.llmKey(provider), "").listModels()
-                        if (models!!.isEmpty()) TestResult(false, "The provider sent no models. Type the name yourself.") else null
-                    }
-                },
+                onClick = { chooseModel(LlmPurpose.NOTES) },
             ) { Text("Choose model", fontWeight = FontWeight.SemiBold) }
             NestPrimaryButton(
                 enabled = !busy,
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
-                onClick = {
-                    attempt {
-                        val answer = settings.activeLlm().complete("Answer with one word.", listOf(LlmMessage(true, "Say OK.")))
-                        TestResult(true, "Connected. The model replied: ${answer.trim().take(60)}")
-                    }
-                },
+                onClick = { test(goOver = false) },
             ) { Text("Test connection", fontWeight = FontWeight.SemiBold) }
         }
         if (busy) {
@@ -459,10 +499,21 @@ private fun ProviderSettings(provider: ProviderPreset) {
     }
 
     models?.takeIf { it.isNotEmpty() }?.let { list ->
-        ModelSheet(list, selectedModel = model, onDismiss = { models = null }) {
+        ModelSheet(list, selectedModel = if (picking == LlmPurpose.CHAT) chatModel else model, onDismiss = { models = null }) {
             models = null
-            model = it
-            settings.setModel(provider, it)
+            if (picking == LlmPurpose.CHAT) {
+                chatModel = it
+                settings.setChatModel(provider, it)
+            } else {
+                model = it
+                settings.setModel(provider, it)
+            }
+        }
+    }
+    overLimit?.let { text ->
+        OverLimitDialog(text, onCancel = { overLimit = null }) {
+            overLimit = null
+            test(goOver = true)
         }
     }
 }

@@ -4,8 +4,9 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import com.binarynest.nestnotebook.core.LlmProvider
+import com.binarynest.nestnotebook.core.ActiveLlm
 import com.binarynest.nestnotebook.core.ProviderPreset
+import com.binarynest.nestnotebook.core.TokenPrice
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.util.UUID
@@ -57,6 +58,9 @@ private object Vault {
         ""
     }
 }
+
+/** What a request is for. A cheaper model is often good enough for chat. */
+enum class LlmPurpose { NOTES, CHAT }
 
 enum class ThemeChoice(val label: String) { SYSTEM("Same as phone"), LIGHT("Light"), DARK("Dark") }
 
@@ -199,12 +203,56 @@ class Settings(context: Context) {
 
     fun baseUrl(p: ProviderPreset): String = if (p == ProviderPreset.CUSTOM) customBaseUrl else p.baseUrl
 
+    /** The model for chat; empty means the same one as for notes. */
+    fun chatModel(p: ProviderPreset): String = prefs.getString("chat_model_${p.name}", "").orEmpty()
+    fun setChatModel(p: ProviderPreset, value: String) = prefs.edit().putString("chat_model_${p.name}", value.trim()).apply()
+
+    fun modelFor(p: ProviderPreset, purpose: LlmPurpose): String =
+        chatModel(p).takeIf { purpose == LlmPurpose.CHAT && it.isNotEmpty() } ?: model(p)
+
     /** @throws IllegalStateException with a message for the person when something is missing. */
-    fun activeLlm(): LlmProvider {
+    fun activeLlm(purpose: LlmPurpose): ActiveLlm {
         val p = provider
+        val model = modelFor(p, purpose)
         check(llmKey(p).isNotEmpty()) { "Add your ${p.label} API key in Settings first." }
-        check(model(p).isNotEmpty()) { "Choose a model for ${p.label} in Settings first." }
+        check(model.isNotEmpty()) { "Choose a model for ${p.label} in Settings first." }
         check(baseUrl(p).startsWith("https://")) { "The provider address in Settings must start with https://" }
-        return p.create(baseUrl(p), llmKey(p), model(p))
+        return ActiveLlm(p, model, p.create(baseUrl(p), llmKey(p), model))
+    }
+
+    /** In millionths of a dollar; 0 means no limit. */
+    var monthlyLimitMicros: Long
+        get() = prefs.getLong("monthly_limit", 15_000_000)
+        set(value) = prefs.edit().putLong("monthly_limit", value).apply()
+
+    /** A price the person entered, which wins over the app's own list. */
+    fun handPrice(p: ProviderPreset, model: String): TokenPrice? {
+        val parts = prefs.getString("price_${p.name}_$model", null)?.split(';')?.mapNotNull { it.toLongOrNull() } ?: return null
+        return if (parts.size == 2) TokenPrice(parts[0], parts[1]) else null
+    }
+
+    fun setHandPrice(p: ProviderPreset, model: String, price: TokenPrice?) =
+        prefs.edit().putString("price_${p.name}_$model", price?.let { "${it.input};${it.output}" }).apply()
+
+    /** The month, such as 2026-12, in which the person was told that most of the limit is used. */
+    var warnedMonth: String
+        get() = prefs.getString("warned_month", "").orEmpty()
+        set(value) = prefs.edit().putString("warned_month", value).apply()
+
+    /** The newest credit when the person was last told that little is left. */
+    var warnedLowCredit: Long
+        get() = prefs.getLong("warned_low_credit", 0)
+        set(value) = prefs.edit().putLong("warned_low_credit", value).apply()
+
+    var warnedExpiry: Set<Long>
+        get() = prefs.getStringSet("warned_expiry", null).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
+        set(value) = prefs.edit().putStringSet("warned_expiry", value.map { it.toString() }.toSet()).apply()
+
+    /** The usage row of a transcription under way, so that work which Android restarts isn't counted twice; 0 is none. */
+    fun openUsage(recordingId: Long): Long = prefs.getLong("usage_$recordingId", 0)
+
+    fun setOpenUsage(recordingId: Long, id: Long) {
+        // Written at once, because Android may stop the app at any moment.
+        prefs.edit().run { if (id > 0) putLong("usage_$recordingId", id) else remove("usage_$recordingId") }.commit()
     }
 }

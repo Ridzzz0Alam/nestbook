@@ -65,7 +65,7 @@ class ConnectorsTest {
     @Test fun openAiCompatible() {
         FakeServer(answer = """{"choices":[{"message":{"role":"assistant","content":"Szia"},"finish_reason":"stop"}]}""").use { server ->
             val provider = ProviderPreset.OPENROUTER.create(server.url + "/v1/", " key ", "some/model")
-            assertEquals("Szia", provider.complete("sys \"q\"", listOf(LlmMessage(true, "a\nb"), LlmMessage(false, "c"), LlmMessage(true, "d"))))
+            assertEquals("Szia", provider.complete("sys \"q\"", listOf(LlmMessage(true, "a\nb"), LlmMessage(false, "c"), LlmMessage(true, "d"))).text)
             assertEquals("POST /v1/chat/completions HTTP/1.1", server.requestLine)
             assertEquals("Bearer key", server.headers["authorization"])
             val sent = parseJson(server.bodyText).obj()!!
@@ -78,13 +78,29 @@ class ConnectorsTest {
     @Test fun anthropic() {
         FakeServer(answer = """{"content":[{"type":"thinking","thinking":"x"},{"type":"text","text":"Hello"}],"stop_reason":"max_tokens"}""").use { server ->
             val answer = ProviderPreset.ANTHROPIC.create(server.url + "/v1", "key", "m").complete("s", listOf(LlmMessage(true, "q")))
-            assertTrue(answer.startsWith("Hello"))
-            assertTrue(answer.contains("cut off"))
+            assertTrue(answer.text.startsWith("Hello"))
+            assertTrue(answer.text.contains("cut off"))
+            assertEquals(null, answer.usage)
             assertEquals("POST /v1/messages HTTP/1.1", server.requestLine)
             assertEquals("key", server.headers["x-api-key"])
             assertEquals("2023-06-01", server.headers["anthropic-version"])
             assertEquals("s", parseJson(server.bodyText).obj()!!["system"].str())
         }
+    }
+
+    @Test fun tokenCounts() {
+        fun read(preset: ProviderPreset, answer: String) = FakeServer(answer = answer).use { server ->
+            preset.create(server.url, "k", "m").complete("s", listOf(LlmMessage(true, "q"))).usage
+        }
+        fun openAi(usage: String) = read(ProviderPreset.OPENAI, """{"choices":[{"message":{"content":"x"}}]$usage}""")
+        // The thinking tokens are only in the total.
+        assertEquals(TokenUsage(10, 90), openAi(""","usage":{"prompt_tokens":10,"completion_tokens":20,"total_tokens":100}"""))
+        assertEquals(TokenUsage(10, 20), openAi(""","usage":{"prompt_tokens":10,"completion_tokens":20}"""))
+        assertEquals(null, openAi(""","usage":null"""))
+        assertEquals(null, openAi(""))
+        val content = """{"content":[{"type":"text","text":"x"}]"""
+        assertEquals(TokenUsage(7, 8), read(ProviderPreset.ANTHROPIC, """$content,"usage":{"input_tokens":7,"output_tokens":8}}"""))
+        assertEquals(null, read(ProviderPreset.ANTHROPIC, "$content}"))
     }
 
     @Test fun modelList() {

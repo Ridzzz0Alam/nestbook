@@ -8,9 +8,20 @@ import kotlinx.serialization.json.putJsonArray
 
 data class LlmMessage(val fromUser: Boolean, val content: String)
 
+data class TokenUsage(val input: Long, val output: Long)
+
+/** [usage] is null when the provider didn't say. */
+data class LlmAnswer(val text: String, val usage: TokenUsage?)
+
+/** A provider that is ready to use, with the names under which its requests are counted. */
+class ActiveLlm(val provider: ProviderPreset, val model: String, val client: LlmProvider)
+
+/** Roughly three characters make a token; fewer in English, more in other languages. */
+fun estimateTokens(text: String): Long = (text.length + 2L) / 3
+
 interface LlmProvider {
     /** Blocks until the whole answer is there. */
-    fun complete(system: String, messages: List<LlmMessage>): String
+    fun complete(system: String, messages: List<LlmMessage>): LlmAnswer
     fun listModels(): List<String>
 }
 
@@ -43,7 +54,7 @@ class OpenAiCompatibleProvider(
 ) : LlmProvider {
     private val headers = mapOf("Authorization" to "Bearer $apiKey")
 
-    override fun complete(system: String, messages: List<LlmMessage>): String {
+    override fun complete(system: String, messages: List<LlmMessage>): LlmAnswer {
         val request = buildJsonObject {
             put("model", model)
             putJsonArray("messages") {
@@ -64,7 +75,12 @@ class OpenAiCompatibleProvider(
         val content = choice?.get("message").obj()?.get("content")
         val text = content.str() ?: content.arr()?.mapNotNull { it.obj()?.get("text").str() }?.joinToString("")
         if (text.isNullOrBlank()) throw emptyAnswer(root)
-        return if (choice?.get("finish_reason").str() == "length") text + CUT_OFF else text
+        val usage = root["usage"].obj()
+        val input = usage?.get("prompt_tokens").num()?.toLong()
+        // Gemini's completion_tokens can leave out the thinking tokens, which are charged as output.
+        val output = usage?.get("total_tokens").num()?.toLong()?.let { total -> input?.let { total - it } }?.takeIf { it > 0 }
+            ?: usage?.get("completion_tokens").num()?.toLong()
+        return LlmAnswer(if (choice?.get("finish_reason").str() == "length") text + CUT_OFF else text, tokenUsage(input, output))
     }
 
     override fun listModels(): List<String> = parseModels(Http.get("$baseUrl/models", headers))
@@ -77,7 +93,7 @@ class AnthropicProvider(
 ) : LlmProvider {
     private val headers = mapOf("x-api-key" to apiKey, "anthropic-version" to "2023-06-01")
 
-    override fun complete(system: String, messages: List<LlmMessage>): String {
+    override fun complete(system: String, messages: List<LlmMessage>): LlmAnswer {
         val request = buildJsonObject {
             put("model", model)
             put("max_tokens", 8192)
@@ -97,11 +113,17 @@ class AnthropicProvider(
             .filter { it["type"].str() == "text" }
             .joinToString("") { it["text"].str().orEmpty() }
         if (text.isBlank()) throw emptyAnswer(root)
-        return if (root["stop_reason"].str() == "max_tokens") text + CUT_OFF else text
+        val usage = root["usage"].obj()
+        return LlmAnswer(
+            if (root["stop_reason"].str() == "max_tokens") text + CUT_OFF else text,
+            tokenUsage(usage?.get("input_tokens").num()?.toLong(), usage?.get("output_tokens").num()?.toLong()),
+        )
     }
 
     override fun listModels(): List<String> = parseModels(Http.get("$baseUrl/models?limit=1000", headers))
 }
+
+private fun tokenUsage(input: Long?, output: Long?) = if (input == null || output == null) null else TokenUsage(input, output)
 
 private fun parseAnswer(body: String): JsonObject =
     runCatching { parseJson(body).obj() }.getOrNull()

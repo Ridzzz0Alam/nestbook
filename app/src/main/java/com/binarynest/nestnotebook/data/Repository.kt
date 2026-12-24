@@ -9,6 +9,9 @@ import com.binarynest.nestnotebook.core.ActionItem
 import com.binarynest.nestnotebook.core.Backup
 import com.binarynest.nestnotebook.core.BackupSummary
 import com.binarynest.nestnotebook.core.ChatMessage
+import com.binarynest.nestnotebook.core.Credit
+import com.binarynest.nestnotebook.core.CreditKind
+import com.binarynest.nestnotebook.core.Credits
 import com.binarynest.nestnotebook.core.Folder
 import com.binarynest.nestnotebook.core.HomeRecording
 import com.binarynest.nestnotebook.core.HomeTask
@@ -30,6 +33,9 @@ import com.binarynest.nestnotebook.core.Task
 import com.binarynest.nestnotebook.core.TaskSource
 import com.binarynest.nestnotebook.core.TrashEntry
 import com.binarynest.nestnotebook.core.TrashKind
+import com.binarynest.nestnotebook.core.UsageKind
+import com.binarynest.nestnotebook.core.UsageRow
+import com.binarynest.nestnotebook.core.UsageStore
 import com.binarynest.nestnotebook.core.formatTime
 import com.binarynest.nestnotebook.core.paragraphAt
 import java.io.File
@@ -102,6 +108,65 @@ class Repository(context: Context) {
 
     private fun insert(table: String, vararg pairs: Pair<String, Any?>): Long =
         db.insertOrThrow(table, null, values(*pairs)).also { changed() }
+
+    // Spending. Has its own counter: raising [version] would start a Drive backup after every request.
+
+    private val spendingChanges = MutableStateFlow(0L)
+
+    /** Like [observe], for the usage and credit tables. */
+    fun <T> observeSpending(query: UsageStore.() -> T): Flow<T> =
+        spendingChanges.map { usageStore.query() }.distinctUntilChanged().flowOn(Dispatchers.IO)
+
+    val usageStore = object : UsageStore {
+        private fun columns(r: UsageRow) = values(
+            "created_at" to r.createdAt, "kind" to r.kind.name, "provider" to r.provider, "model" to r.model, "audio_ms" to r.audioMs,
+            "input_tokens" to r.inputTokens, "output_tokens" to r.outputTokens, "cost_micros" to r.costMicros,
+            "settled" to if (r.settled) 1 else 0,
+        )
+
+        private fun spent() = spendingChanges.update { it + 1 }
+
+        override fun usage(): List<UsageRow> = list(
+            "SELECT id, created_at, kind, provider, model, audio_ms, input_tokens, output_tokens, cost_micros, settled FROM usage ORDER BY id",
+        ) { c ->
+            UsageRow(
+                c.getLong(0), c.getLong(1), UsageKind.valueOf(c.getString(2)), c.getString(3), c.getString(4), c.getLong(5),
+                c.getLong(6), c.getLong(7), if (c.isNull(8)) null else c.getLong(8), c.getInt(9) == 1,
+            )
+        }
+
+        override fun credits(): List<Credit> = list("SELECT id, kind, amount_micros, starts_at, expires_at FROM credits ORDER BY id") { c ->
+            Credit(c.getLong(0), CreditKind.valueOf(c.getString(1)), c.getLong(2), c.getLong(3), c.getLong(4))
+        }
+
+        override fun add(row: UsageRow): Long = db.insertOrThrow("usage", null, columns(row)).also { spent() }
+
+        override fun update(row: UsageRow) {
+            db.update("usage", columns(row), "id = ?", arrayOf(row.id.toString()))
+            spent()
+        }
+
+        override fun remove(id: Long) {
+            db.delete("usage", "id = ?", arrayOf(id.toString()))
+            spent()
+        }
+
+        override fun addCredit(kind: CreditKind, amountMicros: Long, startsAt: Long, expiresAt: Long) {
+            db.insertOrThrow(
+                "credits", null,
+                values(
+                    "provider" to Credits.PROVIDER, "kind" to kind.name, "amount_micros" to amountMicros,
+                    "starts_at" to startsAt, "expires_at" to expiresAt,
+                ),
+            )
+            spent()
+        }
+
+        override fun removeCredit(id: Long) {
+            db.delete("credits", "id = ?", arrayOf(id.toString()))
+            spent()
+        }
+    }
 
     // Notebooks
 

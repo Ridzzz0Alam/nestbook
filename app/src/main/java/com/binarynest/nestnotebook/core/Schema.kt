@@ -6,7 +6,20 @@ object Schema {
         "CREATE TABLE folders(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_at INTEGER NOT NULL)"
     private const val TRASHED_NOTEBOOKS = "(SELECT id FROM notebooks WHERE deleted_at IS NOT NULL)"
 
-    const val VERSION = 3
+    const val VERSION = 4
+
+    /** Requests that cost money, and the ElevenLabs credit. About this phone only, so not in the backup. */
+    private val spending = listOf(
+        """CREATE TABLE usage(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, created_at INTEGER NOT NULL, kind TEXT NOT NULL,
+            provider TEXT NOT NULL, model TEXT NOT NULL, audio_ms INTEGER NOT NULL DEFAULT 0,
+            input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0,
+            cost_micros INTEGER, settled INTEGER NOT NULL DEFAULT 0)""",
+        "CREATE INDEX usage_created ON usage(created_at)",
+        """CREATE TABLE credits(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, provider TEXT NOT NULL, kind TEXT NOT NULL,
+            amount_micros INTEGER NOT NULL, starts_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)""",
+    )
 
     val create = listOf(
         FOLDERS_TABLE,
@@ -49,12 +62,13 @@ object Schema {
             notebook_id INTEGER NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,
             from_user INTEGER NOT NULL, content TEXT NOT NULL)""",
         "CREATE INDEX chat_notebook ON chat(notebook_id)",
-    ) + fullText("segments", "text") + fullText("notes", "title, body")
+    ) + spending + fullText("segments", "text") + fullText("notes", "title, body")
 
     /** What an existing database of version [old] still needs. Only adds; never drops the person's data. */
     fun upgradeFrom(old: Int): List<String> = buildList {
         if (old < 2) addAll(toVersion2)
         if (old < 3) addAll(toVersion3)
+        if (old < 4) addAll(toVersion4)
     }
 
     private val toVersion2 = listOf(
@@ -78,6 +92,8 @@ object Schema {
         "ALTER TABLE tasks ADD COLUMN recording_id INTEGER REFERENCES recordings(id) ON DELETE SET NULL",
         "ALTER TABLE tasks ADD COLUMN segment_idx INTEGER",
     )
+
+    private val toVersion4 = spending
 
     /** An FTS4 index that reads its text from [table]; triggers keep the two in step. */
     private fun fullText(table: String, columns: String): List<String> {

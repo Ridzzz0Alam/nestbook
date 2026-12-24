@@ -217,7 +217,7 @@ fun NotebookScreen(id: Long, nav: Navigator, openChat: Boolean = false) {
             DetailTabs(listOf("Recordings", "Notes", "AI Chat", "Tasks"), tab) { tab = it }
             if (importing) LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
             val status = statuses[id] ?: AiStatus()
-            AiStatusBar(status) { context.nest.aiJobs.clearError(id) }
+            AiStatusBar(status, id)
             when (tab) {
                 RECORDINGS -> RecordingFeed(feed, nav, showNotebook = false, onTranscribe = { transcribeTarget = it })
                 NOTES -> NoteList(notes, nav) {
@@ -369,7 +369,11 @@ private fun Waveform(samples: List<Float>, color: Color, modifier: Modifier, fro
 }
 
 @Composable
-fun AiStatusBar(status: AiStatus, onDismiss: () -> Unit) {
+fun AiStatusBar(status: AiStatus, notebookId: Long) {
+    val jobs = LocalContext.current.nest.aiJobs
+    if (status.overLimit != null) {
+        OverLimitDialog(status.overLimit, onCancel = { jobs.stayWithinLimit(notebookId) }) { jobs.goOverOnce(notebookId) }
+    }
     if (status.running != null) {
         Surface(
             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
@@ -406,7 +410,7 @@ fun AiStatusBar(status: AiStatus, onDismiss: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onErrorContainer,
                 )
-                TextButton(onClick = onDismiss) { Text("OK", fontWeight = FontWeight.SemiBold) }
+                TextButton(onClick = { jobs.clearError(notebookId) }) { Text("OK", fontWeight = FontWeight.SemiBold) }
             }
         }
     }

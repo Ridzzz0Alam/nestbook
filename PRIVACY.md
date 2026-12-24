@@ -1,6 +1,6 @@
 # Notewren: Privacy Policy
 
-*Last updated: 23 December 2026*
+*Last updated: 24 December 2026*
 
 Notewren is an Android app that records lectures and meetings, turns them into text, and helps you study from them. It is made by an independent developer ("Ridzzz0Alam" on GitHub).
 
@@ -13,6 +13,7 @@ Notewren is an Android app that records lectures and meetings, turns them into t
 - Notes, tasks, chats, notebooks and folders
 - Your settings, recent searches and, if you use backup, your Google email address
 - The API keys you enter, encrypted with Android Keystore
+- A list of paid requests with their time, model, length and estimated cost, and the ElevenLabs credit you enter. It never leaves the phone and isn't in the backup
 
 ## What is sent, and when
 

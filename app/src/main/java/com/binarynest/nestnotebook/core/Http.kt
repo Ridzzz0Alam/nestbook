@@ -19,8 +19,8 @@ class ApiException(val status: Int, message: String) : Exception(message)
  * The whole request was sent, but no answer arrived. The provider may have done (and charged for)
  * the work, so callers must not retry this automatically.
  */
-class ResponseLostException(cause: IOException) :
-    Exception("The file was uploaded, but the answer never arrived. You may have been charged.", cause)
+class ResponseLostException(cause: IOException, sent: String = "The file was uploaded") :
+    Exception("$sent, but the answer never arrived. You may have been charged.", cause)
 
 /** Small HTTP client on top of the platform's HttpURLConnection. All calls block. */
 object Http {
@@ -46,7 +46,11 @@ object Http {
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             conn.setFixedLengthStreamingMode(bytes.size)
             conn.outputStream.use { it.write(bytes) }
-            return readResponse(conn)
+            return try {
+                readResponse(conn)
+            } catch (e: IOException) {
+                throw ResponseLostException(e, "The request was sent")
+            }
         } finally {
             conn.disconnect()
         }

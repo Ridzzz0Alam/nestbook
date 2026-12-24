@@ -2,10 +2,11 @@
 
 ## What the unit tests cover
 
-`./gradlew test` runs 49 tests, without a phone or any API key:
+`./gradlew test` runs 71 tests, without a phone or any API key:
 
 - requests to all provider types, error messages and lost connections
 - transcript splitting, citations, search terms, task lists and audio parsing
+- prices, the monthly limit and the ElevenLabs credit
 - the database, its upgrades, and backup and restore
 - colour contrast in the light and dark themes
 
@@ -22,7 +23,7 @@ Go in order. Tests marked **costs money** use your API credit.
 | # | Do this | Expected | OK? |
 |---|---|---|---|
 | A1 | Open in Android Studio and let Gradle sync | Sync finishes without errors | |
-| A2 | Run `./gradlew test` (Windows: `gradlew test`) | 49 tests pass | |
+| A2 | Run `./gradlew test` (Windows: `gradlew test`) | 71 tests pass | |
 | A3 | Press Run | The app opens on "No notebooks yet" | |
 
 ### B. Notebooks and recording (no keys needed)
@@ -103,6 +104,23 @@ Start with a one-minute recording.
 | G2 | With backup already on, press Back up now | It uses the old "Nest Notebook" folder in Drive and makes no second one | |
 | G3 | Make a recording. Then make the next one fail to start, for example with almost no free space | A message explains it. Nothing new is in the list or the trash, and the first recording is untouched | |
 | G4 | Choose more recordings than fit in one request, then create a note, and find tasks | Both say the sources are too long, and no request is sent. Chat still works | |
+
+### H. Spending (new in 0.2.0)
+
+H1 to H6 are free. The others **cost money**.
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| H1 | Update from 0.1.1 | Everything is still there. Settings → Spending shows $0.00 of $15.00 | |
+| H2 | Enter a price for your AI model if it says "Unknown". Set the limit to $0.01 and try a note, Find tasks and a chat question | Each asks before going over. Cancel sends nothing, and the chat question comes back | |
+| H3 | Add prepaid credit of $0.01 and transcribe a recording longer than 5 minutes | A warning about the credit, then one about the limit. Nothing is uploaded unless you agree to both | |
+| H4 | Correct the balance to another amount | The amount left is exactly what you typed. This month's total doesn't change | |
+| H5 | Press Go over once in flight mode | An error, and nothing is added to this month | |
+| H6 | With backup on, look at the last backup time after a chat answer | The answer itself is backed up. The cost list isn't in the backup | |
+| H7 | Enter your real ElevenLabs balance, then transcribe one lecture | The balance here and on their site fall by the same amount | |
+| H8 | Create a note, and compare the cost with your AI provider's usage page | About the same | |
+| H9 | Choose a second model for chat, then ask a question and create a note | Last requests shows the right model for each | |
+| H10 | Force stop the app while a transcription uploads, then open it | It continues or fails with a message. Last requests shows it only once | |
 
 ## If something fails
 

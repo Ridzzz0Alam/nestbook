@@ -47,6 +47,21 @@ class SchemaTest {
     }
 
     @Test
+    fun upgradeFromVersion3KeepsDataAndMatchesANewDatabase() {
+        var fresh = emptyMap<String, Set<Any?>>()
+        database(Schema.create) { fresh = columns() }
+        database(SchemaV3.create) {
+            fill()
+            Schema.upgradeFrom(3).forEach { run(it) }
+            assertEquals(fresh, columns())
+            assertEquals(2, rows("SELECT id FROM recordings").size)
+            assertEquals(2, rows(Schema.SEARCH_SEGMENTS, "integral").size)
+            run("INSERT INTO usage(created_at, kind, provider, model) VALUES(1, 'AI', 'Gemini', 'm')")
+            assertEquals(listOf(listOf<Any?>(null, 0)), rows("SELECT cost_micros, settled FROM usage"))
+        }
+    }
+
+    @Test
     fun deletingAFolderKeepsItsNotebooks() = database(Schema.create) {
         fill()
         run("INSERT INTO folders(id, name, created_at) VALUES(5, 'Term 1', 1)")

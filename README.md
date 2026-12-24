@@ -1,6 +1,6 @@
 # Notewren
 
-An Android app by Binary Nest that records lectures and meetings, transcribes them with ElevenLabs Scribe, and answers questions about them with the AI provider of your choice. Version 0.1.1.
+An Android app by Binary Nest that records lectures and meetings, transcribes them with ElevenLabs Scribe, and answers questions about them with the AI provider of your choice. Version 0.2.0.
 
 <p align="center">
   <img src="docs/nest-demo.gif" width="300" alt="A tour of the app: the home screen, a lecture's AI summary and tasks, a chat answer that jumps to its place in the transcript, search, and the task list">
@@ -21,7 +21,7 @@ An Android app by Binary Nest that records lectures and meetings, transcribes th
 
 You can record and play back without any key.
 
-Set a spending limit with each provider if they offer one. Never put a key in the source code or in a shared copy of this project.
+Set a spending limit with each provider if they offer one. The app has its own monthly limit too ($15 to start with, in **Settings → Spending**), but that one works with estimates. Never put a key in the source code or in a shared copy of this project.
 
 ## What works in this version
 
@@ -32,6 +32,8 @@ Set a spending limit with each provider if they offer one. Never put a key in th
 - Transcripts with speakers. Tap a word to hear it, tap a speaker to name them, hold a paragraph to correct it
 - AI notes: summary, key terms, exam questions, decisions and tasks
 - Chat with a notebook, using only the sources you choose, with links to the moment in the recording
+- A cost counter with a monthly limit: anything that would go over it asks first. It also keeps count of prepaid ElevenLabs credit
+- A separate, cheaper model for chat if you want one
 - Search across all transcripts and notes, with or without accents
 - A task list per notebook. The AI can fill it from your recordings, with links to the moment each task was said
 - Highlights and comments on transcripts
@@ -64,6 +66,8 @@ Live transcript while recording, flashcards, PDF and slide import, a different A
 To try something without touching your own data, build with `./gradlew installDebug -PappIdSuffix=.uitest`. That installs a separate copy of the app. Gradle needs JDK 17 or 21; it doesn't run on 25.
 
 When you change the database, raise `Schema.VERSION`, add a step to `upgradeFrom` and cover it in `SchemaTest`.
+
+Prices are in `core/Prices.kt`, with the date each one starts. Every paid request must go through `SpendGuard`.
 
 To add a provider with an OpenAI-compatible API, add one line to `ProviderPreset` in `core/Llm.kt`.
 
