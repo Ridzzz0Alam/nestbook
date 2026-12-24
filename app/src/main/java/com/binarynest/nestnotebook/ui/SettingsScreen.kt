@@ -77,6 +77,7 @@ fun SettingsScreen(nav: Navigator) {
         context.nest.repository.observeSpending { MonthSpend.of(usage(), credits(), System.currentTimeMillis(), ZoneId.systemDefault()) }
     }.collectAsStateWithLifecycle(initialValue = null)
     var notify by remember { mutableStateOf(settings.notifyTranscript) }
+    var explain by remember { mutableStateOf(settings.explainMarks) }
     // Read again each time this screen is shown, so they are current after a visit to a page.
     val hasScribeKey = remember { settings.scribeKey.isNotEmpty() }
     val hasAi = remember { settings.llmKey(settings.provider).isNotEmpty() && settings.model(settings.provider).isNotEmpty() }
@@ -105,6 +106,20 @@ fun SettingsScreen(nav: Navigator) {
             }
         })
         NoteBand(if (notify) "You get a notification when a transcription finishes or fails" else "No notification when a transcription finishes or fails")
+        RowGroup({
+            SwitchRow("Explain marked moments automatically", explain) {
+                explain = it
+                settings.explainMarks = it
+            }
+        })
+        NoteBand(
+            if (explain) {
+                "After a transcription, the passages where you pressed \"I'm lost\" go to your AI provider. Skipped when it would go over " +
+                    "your monthly limit or the model's price isn't known"
+            } else {
+                "Moments where you pressed \"I'm lost\" are explained when you ask for it"
+            },
+        )
         RowGroup(
             { LinkRow("Theme", theme.label) { nav.settings(SettingsPage.THEME) } },
             { LinkRow("Skip buttons", skipLabel(settings.skipSeconds)) { nav.settings(SettingsPage.SKIP) } },
@@ -136,7 +151,7 @@ fun SettingsScreen(nav: Navigator) {
         RowGroup({ LinkRow("Show the tour again") { nav.tour() } })
         NoteBand(
             "Keys are encrypted with Android Keystore and stay on this phone. Recordings go to ElevenLabs, and transcripts and notes " +
-                "to the AI provider you choose here, when you ask for it. With backup on, copies also go to your own Google Drive.",
+                "to the AI provider you choose here, when you ask for it or have marked a moment to explain. With backup on, copies also go to your own Google Drive.",
         )
     }
 }

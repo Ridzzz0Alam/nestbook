@@ -10,6 +10,7 @@ Notewren is an Android app that records lectures and meetings, turns them into t
 
 - Recordings and audio files you import
 - Transcripts, speaker names, highlights and comments
+- The moments you marked with "I'm lost", and their explanations
 - Notes, tasks, chats, notebooks and folders
 - Your settings, recent searches and, if you use backup, your Google email address
 - The API keys you enter, encrypted with Android Keystore
@@ -21,7 +22,9 @@ Notewren is an Android app that records lectures and meetings, turns them into t
 
 **AI notes, chat and tasks (the provider you choose).** When you use these features, the app sends your request, text from the transcripts and notes you selected, speaker names, the notebook's name and instructions, and recent chat messages. They go to the provider you set up: OpenRouter, Anthropic, OpenAI, Google Gemini, Ollama Cloud, DeepSeek or another address you enter.
 
-**Backup (Google Drive).** Backup is off until you sign in with Google. It then copies your recordings, transcripts, notes, tasks, chats, notebooks and trash to a folder in your own Google Drive, along with your phone's model name. API keys are never included.
+**Moments you marked with "I'm lost" (the same provider).** When a recording with marked moments has been transcribed, the app sends the passages around them, speaker names, the notebook's name and instructions, and that recording's AI summary if there is one. This happens by itself. You can turn it off with **Explain marked moments automatically** in Settings; the app then sends them only when you press Explain.
+
+**Backup (Google Drive).** Backup is off until you sign in with Google. It then copies your recordings, transcripts, marked moments, notes, tasks, chats, notebooks and trash to a folder in your own Google Drive, along with your phone's model name. API keys are never included.
 
 These companies handle the data under their own terms and privacy policies.
 
@@ -37,6 +40,7 @@ These companies handle the data under their own terms and privacy policies.
 - **Microphone:** to record when you start a recording
 - **Notifications:** to show recording, transcription and backup status
 - **Internet:** for the features above
+- **Vibration:** to let you feel that a moment was marked
 
 ## Deleting your data
 

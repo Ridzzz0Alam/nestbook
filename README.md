@@ -1,6 +1,6 @@
 # Notewren
 
-An Android app by Binary Nest that records lectures and meetings, transcribes them with ElevenLabs Scribe, and answers questions about them with the AI provider of your choice. Version 0.2.0.
+An Android app by Binary Nest that records lectures and meetings, transcribes them with ElevenLabs Scribe, and answers questions about them with the AI provider of your choice. Version 0.3.0.
 
 <p align="center">
   <img src="docs/nest-demo.gif" width="300" alt="A tour of the app: the home screen, a lecture's AI summary and tasks, a chat answer that jumps to its place in the transcript, search, and the task list">
@@ -27,6 +27,7 @@ Set a spending limit with each provider if they offer one. The app has its own m
 
 - Notebooks with their own language, technical terms and AI instructions, grouped in folders
 - Recording with the screen locked, with pause, a level meter and a warning when another app takes the microphone
+- An "I'm lost" button while recording, also on the lock screen. After the transcription the AI explains those moments in simpler words, with links to where they were said
 - Import of existing sound files, also by sharing them from another app
 - Playback from 0.75× to 2×, with adjustable skip buttons, that continues where you stopped
 - Transcripts with speakers. Tap a word to hear it, tap a speaker to name them, hold a paragraph to correct it
@@ -37,7 +38,7 @@ Set a spending limit with each provider if they offer one. The app has its own m
 - Search across all transcripts and notes, with or without accents
 - A task list per notebook. The AI can fill it from your recordings, with links to the moment each task was said
 - Highlights and comments on transcripts
-- Markdown export, including tasks, highlights and comments
+- Markdown export, including tasks, highlights, comments and the moments you were lost
 - Trash for notebooks, recordings and notes, emptied automatically after 30 days unless you change it
 
 Providers: OpenRouter, Anthropic, OpenAI, Gemini, Ollama Cloud, DeepSeek, and any other OpenAI-compatible address that uses https.
@@ -60,7 +61,7 @@ Live transcript while recording, flashcards, PDF and slide import, a different A
 | `core` | Networking, transcript and citation logic, prompts, database definition. No Android code, covered by unit tests |
 | `data` | Database access and encrypted settings |
 | `record` | Recording service and audio files |
-| `ai` | Transcription in the background, notes and chat |
+| `ai` | Transcription and explanations in the background, notes and chat |
 | `ui` | Screens, in Jetpack Compose |
 
 To try something without touching your own data, build with `./gradlew installDebug -PappIdSuffix=.uitest`. That installs a separate copy of the app. Gradle needs JDK 17 or 21; it doesn't run on 25.

@@ -53,6 +53,8 @@ data class HomeRecording(
     val highlights: Int,
     val comments: Int,
     val openTasks: Int,
+    /** Moments marked with "I'm lost" that aren't clear yet. */
+    val lost: Int,
 )
 
 data class HomeTask(val task: Task, val notebook: String, val folderId: Long?)

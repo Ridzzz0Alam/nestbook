@@ -15,6 +15,7 @@ import com.binarynest.nestnotebook.core.Credits
 import com.binarynest.nestnotebook.core.Folder
 import com.binarynest.nestnotebook.core.HomeRecording
 import com.binarynest.nestnotebook.core.HomeTask
+import com.binarynest.nestnotebook.core.Mark
 import com.binarynest.nestnotebook.core.MarkdownLite
 import com.binarynest.nestnotebook.core.Note
 import com.binarynest.nestnotebook.core.Notebook
@@ -231,7 +232,7 @@ class Repository(context: Context) {
     fun homeRecordings(): List<HomeRecording> = list(Schema.HOME_RECORDINGS) { c ->
         HomeRecording(
             readRecording(c), c.getString(8), if (c.isNull(9)) null else c.getLong(9), c.getString(10).orEmpty(),
-            c.getInt(11), c.getInt(12), c.getInt(13),
+            c.getInt(11), c.getInt(12), c.getInt(13), c.getInt(14),
         )
     }
 
@@ -313,6 +314,8 @@ class Repository(context: Context) {
             for ((task, idx) in oldTasks) {
                 db.update("tasks", values("segment_idx" to moved(idx)), "id = ?", arrayOf(task.toString()))
             }
+            // Marks have a time and stay as they are, but the explanations cite the old paragraphs.
+            db.update("marks", values("explanation" to ""), "recording_id = ?", key)
             db.update("recordings", values("status" to RecordingStatus.DONE, "error" to null), "id = ?", key)
             db.setTransactionSuccessful()
         } finally {
@@ -372,6 +375,35 @@ class Repository(context: Context) {
             )
         }
         changed()
+    }
+
+    // Moments marked with "I'm lost"
+
+    fun marks(recordingId: Long): List<Mark> = list(
+        "SELECT id, recording_id, at_ms, explanation, resolved FROM marks WHERE recording_id = ? ORDER BY at_ms, id", recordingId,
+    ) { Mark(it.getLong(0), it.getLong(1), it.getLong(2), it.getString(3), it.getInt(4) == 1) }
+
+    fun addMark(recordingId: Long, atMs: Long) {
+        insert("marks", "recording_id" to recordingId, "at_ms" to atMs, "created_at" to System.currentTimeMillis())
+    }
+
+    fun setResolved(markId: Long, on: Boolean) = update("marks", markId, "resolved" to (if (on) 1 else 0))
+
+    /** [explanations] are by mark. False, and nothing saved, when the transcript is no longer the one they cite: [segments]. */
+    fun saveExplanations(recordingId: Long, segments: List<Segment>, explanations: Map<Long, String>): Boolean {
+        val db = db
+        db.beginTransaction()
+        try {
+            if (segments(recordingId).map { it.idx to it.startMs } != segments.map { it.idx to it.startMs }) return false
+            for ((mark, text) in explanations) {
+                db.update("marks", values("explanation" to text), "id = ?", arrayOf(mark.toString()))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        changed()
+        return true
     }
 
     // Tasks

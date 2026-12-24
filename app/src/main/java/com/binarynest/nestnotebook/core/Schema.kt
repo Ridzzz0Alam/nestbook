@@ -6,7 +6,7 @@ object Schema {
         "CREATE TABLE folders(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_at INTEGER NOT NULL)"
     private const val TRASHED_NOTEBOOKS = "(SELECT id FROM notebooks WHERE deleted_at IS NOT NULL)"
 
-    const val VERSION = 4
+    const val VERSION = 5
 
     /** Requests that cost money, and the ElevenLabs credit. About this phone only, so not in the backup. */
     private val spending = listOf(
@@ -19,6 +19,16 @@ object Schema {
         """CREATE TABLE credits(
             id INTEGER PRIMARY KEY AUTOINCREMENT, provider TEXT NOT NULL, kind TEXT NOT NULL,
             amount_micros INTEGER NOT NULL, starts_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)""",
+    )
+
+    /** Moments at which the person pressed "I'm lost". They have a time and no paragraph, so they outlive a new transcript. */
+    private val marks = listOf(
+        """CREATE TABLE marks(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            recording_id INTEGER NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,
+            at_ms INTEGER NOT NULL, explanation TEXT NOT NULL DEFAULT '', resolved INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL)""",
+        "CREATE INDEX marks_recording ON marks(recording_id)",
     )
 
     val create = listOf(
@@ -62,13 +72,14 @@ object Schema {
             notebook_id INTEGER NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,
             from_user INTEGER NOT NULL, content TEXT NOT NULL)""",
         "CREATE INDEX chat_notebook ON chat(notebook_id)",
-    ) + spending + fullText("segments", "text") + fullText("notes", "title, body")
+    ) + spending + marks + fullText("segments", "text") + fullText("notes", "title, body")
 
     /** What an existing database of version [old] still needs. Only adds; never drops the person's data. */
     fun upgradeFrom(old: Int): List<String> = buildList {
         if (old < 2) addAll(toVersion2)
         if (old < 3) addAll(toVersion3)
         if (old < 4) addAll(toVersion4)
+        if (old < 5) addAll(toVersion5)
     }
 
     private val toVersion2 = listOf(
@@ -94,6 +105,8 @@ object Schema {
     )
 
     private val toVersion4 = spending
+
+    private val toVersion5 = marks
 
     /** An FTS4 index that reads its text from [table]; triggers keep the two in step. */
     private fun fullText(table: String, columns: String): List<String> {
@@ -129,7 +142,8 @@ object Schema {
         (SELECT substr(group_concat(p.text, ' '), 1, 240) FROM segments p WHERE p.recording_id = r.id AND p.idx < 3),
         (SELECT COUNT(*) FROM annotations a WHERE a.recording_id = r.id AND a.highlighted = 1),
         (SELECT COUNT(*) FROM annotations a WHERE a.recording_id = r.id AND a.comment <> ''),
-        (SELECT COUNT(*) FROM tasks t WHERE t.recording_id = r.id AND t.done = 0)
+        (SELECT COUNT(*) FROM tasks t WHERE t.recording_id = r.id AND t.done = 0),
+        (SELECT COUNT(*) FROM marks m WHERE m.recording_id = r.id AND m.resolved = 0)
         FROM recordings r JOIN notebooks n ON n.id = r.notebook_id
         WHERE r.deleted_at IS NULL AND n.deleted_at IS NULL ORDER BY r.created_at DESC, r.id DESC"""
 

@@ -118,6 +118,7 @@ class BackupTest {
         run("INSERT INTO segments(recording_id, idx, speaker, start_ms, end_ms, text, words) VALUES(11, 0, 's', 0, 9, 'integral\nline', 'w'), (14, 0, NULL, 0, 9, 'old', '')")
         run("INSERT INTO speakers VALUES(11, 's', 'Anna')")
         run("INSERT INTO annotations VALUES(11, 0, 1, 'why?')")
+        run("INSERT INTO marks(recording_id, at_ms, explanation, resolved, created_at) VALUES(11, 5, 'See [r11-0, n22].', 1, 7), (11, 8, '', 0, 8), (13, 1, '', 0, 9)")
         run("INSERT INTO notes(id, notebook_id, title, body, ai, updated_at) VALUES(21, 7, 'A', 'See [r11-0, n22] and [r99-1]. r11-0 stays.', 1, 5), (22, 7, 'B', 'x [r11-0-r11-2]', 0, 6)")
         run("INSERT INTO tasks(notebook_id, text, done, created_at, recording_id, segment_idx) VALUES(7, 'Read', 1, 5, 11, 0), (7, 'Write', 0, 5, NULL, NULL)")
         run("INSERT INTO chat(notebook_id, from_user, content) VALUES(7, 1, 'Q'), (7, 0, 'A [n21]')")
@@ -125,7 +126,7 @@ class BackupTest {
 
     private fun JdbcSql.write(): Pair<File, BackupSummary> = temp.newFile().let { it to Backup.write(this, it, 1) }
 
-    private val tables = listOf("folders", "notebooks", "recordings", "segments", "speakers", "annotations", "notes", "tasks", "chat")
+    private val tables = listOf("folders", "notebooks", "recordings", "segments", "speakers", "annotations", "marks", "notes", "tasks", "chat")
     private fun JdbcSql.counts() = tables.associateWith { rows("SELECT COUNT(*) FROM $it")[0][0] }
 
     @Test
@@ -158,6 +159,9 @@ class BackupTest {
             assertEquals("A [n$a]", rows("SELECT content FROM chat ORDER BY id DESC")[0][0])
             assertEquals(listOf(listOf(one, 0, 1)), rows("SELECT recording_id, segment_idx, done FROM tasks WHERE text = 'Read'"))
             assertEquals(listOf(listOf<Any?>(one, "Anna")), rows("SELECT recording_id, name FROM speakers"))
+            // Not the mark of the recording that was still running.
+            assertEquals(listOf(listOf<Any?>(one, 5, "See [r$one-0, n$b].", 1, 7), listOf<Any?>(one, 8, "", 0, 8)),
+                rows("SELECT recording_id, at_ms, explanation, resolved, created_at FROM marks ORDER BY at_ms"))
             assertEquals(1, rows(Schema.SEARCH_SEGMENTS.replace("?", "'integral'")).size)
         }
     }

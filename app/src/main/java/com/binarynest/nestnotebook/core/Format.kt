@@ -29,15 +29,23 @@ fun speakerLabel(id: String, names: Map<String, String>): String {
 }
 
 object Export {
-    /** With [onlyMarked], leaves out paragraphs that have neither a highlight nor a comment. */
+    /** With [onlyMarked], leaves out paragraphs that have neither a highlight nor a comment. [lost] goes before the paragraphs. */
     fun transcript(
         title: String,
         segments: List<Segment>,
         names: Map<String, String>,
         marks: Map<Int, SegmentAnnotation> = emptyMap(),
         onlyMarked: Boolean = false,
+        lost: List<Mark> = emptyList(),
+        label: (SourceRef) -> String? = { null },
     ): String = buildString {
         append("# ").append(title).append("\n\n")
+        if (lost.isNotEmpty()) append("## Moments I was lost\n\n")
+        for (m in lost.sortedBy { it.atMs }) {
+            append("**").append(formatTime(m.atMs)).append(if (m.resolved) " · Clear now**\n\n" else "**\n\n")
+            if (m.explanation.isNotEmpty()) append(readableCitations(m.explanation, label)).append("\n\n")
+        }
+        if (lost.isNotEmpty() && segments.any { !onlyMarked || it.idx in marks }) append("## Transcript\n\n")
         for (s in segments) {
             val mark = marks[s.idx]
             if (onlyMarked && mark == null) continue

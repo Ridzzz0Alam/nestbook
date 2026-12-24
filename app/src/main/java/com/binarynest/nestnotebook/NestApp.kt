@@ -37,9 +37,16 @@ class NestApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        getSystemService(NotificationManager::class.java).createNotificationChannels(
+        val notifications = getSystemService(NotificationManager::class.java)
+        // Some phones keep notifications of low importance off the lock screen, where "I'm lost" is needed most.
+        // Android doesn't let an app raise the importance of a channel, so this one replaces the first.
+        notifications.deleteNotificationChannel("recording")
+        notifications.createNotificationChannels(
             listOf(
-                NotificationChannel(CHANNEL_RECORDING, "Recording", NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(CHANNEL_RECORDING, "Recording", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                },
                 NotificationChannel(CHANNEL_READY, "Transcript ready", NotificationManager.IMPORTANCE_DEFAULT),
                 NotificationChannel(CHANNEL_BACKUP, "Backup", NotificationManager.IMPORTANCE_LOW),
                 NotificationChannel(CHANNEL_BACKUP_PROBLEM, "Backup problems", NotificationManager.IMPORTANCE_DEFAULT),
@@ -67,7 +74,7 @@ class NestApp : Application() {
         private set
 
     companion object {
-        const val CHANNEL_RECORDING = "recording"
+        const val CHANNEL_RECORDING = "recording_silent"
         const val CHANNEL_BACKUP = "backup"
         const val CHANNEL_BACKUP_PROBLEM = "backup_problem"
         const val CHANNEL_READY = "ready"

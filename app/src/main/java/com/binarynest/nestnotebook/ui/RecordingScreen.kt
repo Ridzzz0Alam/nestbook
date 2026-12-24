@@ -11,6 +11,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -64,8 +66,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
@@ -80,12 +84,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.binarynest.nestnotebook.R
 import com.binarynest.nestnotebook.ai.AiStatus
+import com.binarynest.nestnotebook.ai.ExplainWorker
 import com.binarynest.nestnotebook.ai.SourceChoice
 import com.binarynest.nestnotebook.ai.TranscribeWorker
 import com.binarynest.nestnotebook.ai.TranscriptionCheck
 import com.binarynest.nestnotebook.core.Citations
+import com.binarynest.nestnotebook.core.Confusion
 import com.binarynest.nestnotebook.core.Export
 import com.binarynest.nestnotebook.core.Keyterms
+import com.binarynest.nestnotebook.core.Mark
 import com.binarynest.nestnotebook.core.Money
 import com.binarynest.nestnotebook.core.Prices
 import com.binarynest.nestnotebook.core.Recording
@@ -99,6 +106,7 @@ import com.binarynest.nestnotebook.core.StudyTool
 import com.binarynest.nestnotebook.core.Task
 import com.binarynest.nestnotebook.core.WordIndex
 import com.binarynest.nestnotebook.core.formatTime
+import com.binarynest.nestnotebook.core.paragraphAt
 import com.binarynest.nestnotebook.core.speakerLabel
 import com.binarynest.nestnotebook.nest
 import kotlinx.coroutines.Dispatchers
@@ -108,7 +116,7 @@ import kotlinx.coroutines.withContext
 private const val SUMMARY = 0
 private const val TRANSCRIPT = 1
 private const val CHAT = 2
-private const val HIGHLIGHTS = 3
+private const val MARKED = 3
 
 private enum class RecordingDialog { RENAME, DELETE, TRANSCRIBE }
 
@@ -121,6 +129,7 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
     val segments by rememberQuery(id) { segments(id) }
     val names by rememberQuery(id) { speakerNames(id) }
     val marks by rememberQuery(id) { annotations(id) }
+    val lost by rememberQuery(id) { marks(id) }
     val statuses by context.nest.aiJobs.status.collectAsStateWithLifecycle()
     val recording = found?.firstOrNull()
     val finished = recording != null && recording.status != RecordingStatus.RECORDING && recording.status != RecordingStatus.BROKEN
@@ -207,6 +216,7 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
     val cite = { ref: SourceRef ->
         if (ref is SourceRef.InRecording && ref.recordingId == id) jumpTo(ref.segmentIdx) else nav.cite(ref)
     }
+    val lostAt = remember(segmentList, lost) { lost.orEmpty().mapNotNull { paragraphAt(segmentList, it.atMs) }.toSet() }
     // What is being played, or was played last.
     val atPlayer = segmentList.lastOrNull { it.startMs <= player.positionMs } ?: segmentList.firstOrNull()
 
@@ -234,16 +244,17 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
                             add("Export transcript" to {
                                 export(recording.title) {
                                     val repository = context.nest.repository
-                                    Export.transcript(recording.title, repository.segments(id), repository.speakerNames(id), repository.annotations(id))
+                                    Export.transcript(recording.title, repository.segments(id), repository.speakerNames(id), repository.annotations(id),
+                                        lost = repository.marks(id)) { repository.citationLabels(setOf(it))[it] }
                                 }
                             })
-                            if (!marks.isNullOrEmpty()) add("Export highlights and comments" to {
-                                export("${recording.title} highlights") {
+                            if (!marks.isNullOrEmpty() || !lost.isNullOrEmpty()) add("Export what is marked" to {
+                                export("${recording.title} marked") {
                                     val repository = context.nest.repository
                                     Export.transcript(
                                         recording.title, repository.segments(id), repository.speakerNames(id),
-                                        repository.annotations(id), onlyMarked = true,
-                                    )
+                                        repository.annotations(id), onlyMarked = true, lost = repository.marks(id),
+                                    ) { repository.citationLabels(setOf(it))[it] }
                                 }
                             })
                         }
@@ -260,7 +271,7 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
         },
         bottomBar = {
             // Out of the way while reading a summary or chatting, unless there is something to pause.
-            if (finished && !keyboardOpen() && (!done || tab == TRANSCRIPT || tab == HIGHLIGHTS || player.playing)) {
+            if (finished && !keyboardOpen() && (!done || tab == TRANSCRIPT || tab == MARKED || player.playing)) {
                 Column(Modifier.navigationBarsPadding()) {
                     PlayerBar(
                         player, recording!!.durationMs,
@@ -294,8 +305,8 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
                 }
             }
             if (done) {
-                val marked = marks.orEmpty().size
-                DetailTabs(listOf("Summary", "Transcript", "AI Chat", if (marked > 0) "Highlights ($marked)" else "Highlights"), tab) { tab = it }
+                val marked = marks.orEmpty().size + lost.orEmpty().size
+                DetailTabs(listOf("Summary", "Transcript", "AI Chat", if (marked > 0) "Marked ($marked)" else "Marked"), tab) { tab = it }
             }
 
             val status = statuses[recording.notebookId] ?: AiStatus()
@@ -332,7 +343,10 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
                         recording.notebookId, SourceChoice(setOf(id), emptySet()), status, nav,
                         onSources = null, title = "Ask questions about this recording", onCite = cite,
                     ) { tool -> context.study(recording, tool) }
-                    HIGHLIGHTS -> HighlightsTab(segmentList, marks.orEmpty(), names.orEmpty(), onOpen = { jumpTo(it) }, onActions = { actionSegmentIdx = it })
+                    MARKED -> MarkedTab(
+                        recording, segmentList, marks.orEmpty(), lost.orEmpty(), names.orEmpty(),
+                        onPlay = { player.playFrom(it) }, onCite = cite, onOpen = { jumpTo(it) }, onActions = { actionSegmentIdx = it },
+                    )
                     else ->
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         LazyColumn(
@@ -346,6 +360,7 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
                                 SegmentRow(
                                     segment = s,
                                     annotation = marks?.get(s.idx),
+                                    lost = s.idx in lostAt,
                                     names = names.orEmpty(),
                                     current = current,
                                     showTimestamp = showTimestamps,
@@ -381,6 +396,7 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
                     icon = R.drawable.ic_sparkles,
                 ) {
                     LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
+                    LostTimes(lost.orEmpty(), recording.durationMs) { player.playFrom(it) }
                 }
                 RecordingStatus.READY -> StatusMessageCard(
                     title = "Ready to transcribe",
@@ -392,6 +408,7 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
                         Spacer(Modifier.width(8.dp))
                         Text("Transcribe recording", fontWeight = FontWeight.SemiBold)
                     }
+                    LostTimes(lost.orEmpty(), recording.durationMs) { player.playFrom(it) }
                 }
                 RecordingStatus.FAILED -> StatusMessageCard(
                     title = "Transcription failed",
@@ -401,6 +418,7 @@ fun RecordingScreen(id: Long, openAt: Int, nav: Navigator) {
                     NestPrimaryButton(onClick = { dialog = RecordingDialog.TRANSCRIBE }) {
                         Text("Try again", fontWeight = FontWeight.SemiBold)
                     }
+                    LostTimes(lost.orEmpty(), recording.durationMs) { player.playFrom(it) }
                 }
                 RecordingStatus.RECORDING -> StatusMessageCard(
                     title = "Recording in progress",
@@ -594,6 +612,7 @@ private fun speakerInitials(displayName: String): String {
 private fun SegmentRow(
     segment: Segment,
     annotation: SegmentAnnotation?,
+    lost: Boolean,
     names: Map<String, String>,
     current: Boolean,
     showTimestamp: Boolean,
@@ -655,7 +674,7 @@ private fun SegmentRow(
         val sp = segment.speaker
         if (sp != null) SpeakerBadge(sp, names, Modifier.clickableRow(onSpeaker).clearAndSetSemantics {})
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (sp != null || showTimestamp) Row(
+            if (sp != null || showTimestamp || lost) Row(
                 Modifier.heightIn(min = 28.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -672,6 +691,10 @@ private fun SegmentRow(
                     formatTime(segment.startMs),
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     color = colors.onSurfaceVariant,
+                )
+                if (lost) Icon(
+                    painterResource(R.drawable.ic_lost), contentDescription = "You were lost here",
+                    modifier = Modifier.size(18.dp), tint = colors.primary,
                 )
             }
             Text(
@@ -820,23 +843,39 @@ private fun CreateRow(label: String, enabled: Boolean, onClick: () -> Unit) = Su
 }
 
 @Composable
-private fun HighlightsTab(
+private fun MarkedTab(
+    recording: Recording,
     segments: List<Segment>,
     marks: Map<Int, SegmentAnnotation>,
+    lost: List<Mark>,
     names: Map<String, String>,
+    onPlay: (Long) -> Unit,
+    onCite: (SourceRef) -> Unit,
     onOpen: (Int) -> Unit,
     onActions: (Int) -> Unit,
 ) {
+    val writer = rememberWriter()
+    val labels by rememberQuery(recording.id) { citationLabels(marks(recording.id).flatMap { Citations.all(it.explanation) }.toSet()) }
     val marked = segments.filter { it.idx in marks }
-    if (marked.isEmpty()) {
+    if (marked.isEmpty() && lost.isEmpty()) {
         EmptyState(
-            "No highlights yet",
-            "Use the buttons beside the player to highlight or comment on what you hear, or hold your finger on a paragraph.",
+            "Nothing marked yet",
+            "Press \"I'm lost\" while recording to have that moment explained. To highlight or comment on what you hear, " +
+                "use the buttons beside the player, or hold your finger on a paragraph.",
             R.drawable.ic_highlight,
         )
         return
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+        if (lost.isNotEmpty()) {
+            item(key = "lost") { MarkedHeading("Where you were lost") }
+            item(key = "explain") { ExplainBar(recording.id, Confusion.waiting(lost).size) }
+            items(lost.sortedBy { it.resolved }, key = { "lost ${it.id}" }) { mark ->
+                LostMoment(mark, recording.durationMs, labels.orEmpty(), onPlay, onCite) { writer.write { setResolved(mark.id, !mark.resolved) } }
+                RowDivider()
+            }
+        }
+        if (marked.isNotEmpty() && lost.isNotEmpty()) item(key = "highlights") { MarkedHeading("Highlights and comments") }
         items(marked, key = { it.idx }) { segment ->
             val mark = marks.getValue(segment.idx)
             Row(
@@ -858,6 +897,103 @@ private fun HighlightsTab(
                 IconAction(R.drawable.ic_more, "Options for ${formatTime(segment.startMs)}") { onActions(segment.idx) }
             }
             RowDivider()
+        }
+    }
+}
+
+@Composable
+private fun MarkedHeading(text: String) = Text(
+    text, style = MaterialTheme.typography.titleMedium,
+    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
+)
+
+/** What the AI is doing about the [waiting] moments, or why it did nothing, with a button to start it. */
+@Composable
+private fun ExplainBar(recordingId: Long, waiting: Int) {
+    val context = LocalContext.current
+    val settings = context.nest.settings
+    val running by remember(recordingId) { ExplainWorker.status(context, recordingId) }.collectAsStateWithLifecycle(initialValue = null)
+    val notes by settings.explainNotes.collectAsStateWithLifecycle()
+    val note = notes[recordingId]
+    if (waiting == 0) return
+    if (note?.ask == true && running == null) {
+        OverLimitDialog(note.text, onCancel = { settings.setExplainNote(recordingId, note.copy(ask = false)) }) {
+            settings.setExplainNote(recordingId, null)
+            ExplainWorker.enqueue(context, recordingId, goOver = true)
+        }
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        val doing = running
+        if (doing != null) {
+            Text(doing, style = MaterialTheme.typography.bodyMedium)
+            LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
+        } else {
+            Text(
+                note?.text ?: "${count(waiting, "moment")} not explained yet.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            NestPrimaryButton(onClick = {
+                settings.setExplainNote(recordingId, null)
+                ExplainWorker.enqueue(context, recordingId)
+            }) {
+                Icon(painterResource(R.drawable.ic_sparkles), contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (waiting == 1) "Explain this moment" else "Explain $waiting moments", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+/** What got the person lost was said before they pressed the button. */
+private fun playStart(mark: Mark, durationMs: Long) = (mark.atMs.coerceAtMost(durationMs) - 15_000).coerceAtLeast(0)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LostMoment(
+    mark: Mark,
+    durationMs: Long,
+    labels: Map<SourceRef, String>,
+    onPlay: (Long) -> Unit,
+    onCite: (SourceRef) -> Unit,
+    onResolve: () -> Unit,
+) = Column(
+    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(
+            painterResource(if (mark.resolved) R.drawable.ic_check else R.drawable.ic_lost), contentDescription = null,
+            modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary,
+        )
+        Text(formatTime(mark.atMs) + if (mark.resolved) " · Clear now" else "", style = MaterialTheme.typography.titleSmall)
+    }
+    if (mark.explanation.isNotEmpty()) SelectionContainer { MarkdownText(mark.explanation, labels, onCite) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val start = playStart(mark, durationMs)
+        TextButton(onClick = { onPlay(start) }) { Text("Play from ${formatTime(start)}") }
+        TextButton(onClick = onResolve) { Text(if (mark.resolved) "Still unclear" else "I get it now", fontWeight = FontWeight.SemiBold) }
+    }
+}
+
+/** For a recording without a transcript, which can already be listened to. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LostTimes(marks: List<Mark>, durationMs: Long, onPlay: (Long) -> Unit) {
+    if (marks.isEmpty()) return
+    Text(
+        "You were lost at ${count(marks.size, "moment")}. Tap one to hear what came before it.",
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+        marks.forEach { mark ->
+            NestTonalButton(onClick = { onPlay(playStart(mark, durationMs)) }) {
+                Icon(painterResource(R.drawable.ic_play), contentDescription = "Play", modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(formatTime(mark.atMs))
+            }
         }
     }
 }

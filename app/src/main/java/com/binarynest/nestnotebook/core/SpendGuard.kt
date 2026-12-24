@@ -68,6 +68,9 @@ sealed interface SpendDecision {
     data object PriceUnknown : SpendDecision
 }
 
+/** An automatic request for a model without a known price. Nothing was sent. */
+class PriceUnknownException : Exception("The price of this model isn't known.")
+
 class OverLimitException(val over: SpendDecision.OverLimit) : Exception(over.text)
 
 /** Counts every paid request, and holds back the ones that would go over the monthly limit. */
@@ -131,6 +134,7 @@ class SpendGuard(
     /**
      * Sends a question and counts it.
      * @throws OverLimitException when it would go over the limit and [goOver] is false; nothing was sent then.
+     * @throws PriceUnknownException when nobody pressed a button for it ([automatic]) and the cost can't be estimated.
      */
     fun ask(
         llm: ActiveLlm,
@@ -139,16 +143,17 @@ class SpendGuard(
         messages: List<LlmMessage>,
         outputGuess: Long,
         goOver: Boolean,
+        automatic: Boolean = false,
     ): String {
         val input = estimateTokens(system) + messages.sumOf { estimateTokens(it.content) }
         val estimate = UsageRow(
             0, 0, UsageKind.AI, llm.provider.label, llm.model,
             inputTokens = input, outputTokens = outputGuess, costMicros = price?.cost(input, outputGuess),
         )
-        val id = when (val decision = reserve(estimate, goOver)) {
+        val id = when (val decision = reserve(estimate, goOver, automatic)) {
             is SpendDecision.Allowed -> decision.id
             is SpendDecision.OverLimit -> throw OverLimitException(decision)
-            SpendDecision.PriceUnknown -> error("Only for automatic requests")
+            SpendDecision.PriceUnknown -> throw PriceUnknownException()
         }
         // When the answer is lost (ResponseLostException) or unusable (status 200), the row stays: it may have been charged.
         val answer = try {

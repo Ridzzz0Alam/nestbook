@@ -37,8 +37,15 @@ class Spending(private val app: NestApp) {
     fun price(provider: ProviderPreset, model: String): TokenPrice? =
         app.settings.handPrice(provider, model) ?: Prices.tokens(provider, model, System.currentTimeMillis())
 
-    fun ask(llm: ActiveLlm, system: String, messages: List<LlmMessage>, outputGuess: Long, goOver: Boolean): String = try {
-        guard.ask(llm, price(llm.provider, llm.model), system, messages, outputGuess, goOver)
+    fun ask(
+        llm: ActiveLlm,
+        system: String,
+        messages: List<LlmMessage>,
+        outputGuess: Long,
+        goOver: Boolean,
+        automatic: Boolean = false,
+    ): String = try {
+        guard.ask(llm, price(llm.provider, llm.model), system, messages, outputGuess, goOver, automatic)
     } finally {
         notifyIfNeeded()
     }

@@ -1,5 +1,7 @@
 package com.binarynest.nestnotebook.ui
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import android.net.Uri
@@ -271,7 +273,12 @@ private fun exportNotebook(repository: Repository, id: Long): String = buildStri
     }
     append(Export.tasks(repository.tasks(id)))
     for (r in repository.recordings(id)) {
-        append(Export.transcript(r.title, repository.segments(r.id), repository.speakerNames(r.id), repository.annotations(r.id)))
+        append(
+            Export.transcript(
+                r.title, repository.segments(r.id), repository.speakerNames(r.id), repository.annotations(r.id),
+                lost = repository.marks(r.id), label = label,
+            ),
+        )
     }
 }
 
@@ -326,12 +333,29 @@ private fun RecorderPanel(state: RecorderState, notebookId: Long) {
         }
         val where = if (active.notebookId == notebookId) "" else " in another notebook"
         Text(
-            (if (active.paused) "Paused" else "Recording") + where,
+            (if (active.paused) "Paused" else "Recording") + where +
+                if (active.marks > 0) " · " + RecorderService.momentsMarked(active.marks) else "",
             style = MaterialTheme.typography.labelMedium,
             color = if (active.paused) MaterialTheme.colorScheme.onSurfaceVariant else nestColors.recording,
-            modifier = Modifier.padding(top = 2.dp),
+            textAlign = TextAlign.Center,
+            // Read out when a moment was marked.
+            modifier = Modifier.padding(top = 2.dp, start = 16.dp, end = 16.dp).semantics { liveRegion = LiveRegionMode.Polite },
         )
-        Row(Modifier.padding(top = 10.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        // Wide and apart from Stop, so that it can be pressed without looking.
+        val lost = @Composable { modifier: Modifier ->
+            NestTonalButton(onClick = { RecorderService.mark(context) }, modifier = modifier.heightIn(min = 64.dp), enabled = !active.paused) {
+                Icon(painterResource(R.drawable.ic_lost), contentDescription = null, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("I'm lost", style = MaterialTheme.typography.titleMedium)
+            }
+        }
+        val sideways = littleHeight()
+        if (!sideways) lost(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp))
+        Row(
+            Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(28.dp),
+        ) {
+            if (sideways) lost(Modifier.weight(1f))
             if (active.paused) {
                 CircleAction(
                     R.drawable.ic_mic, "Resume", 64.dp,

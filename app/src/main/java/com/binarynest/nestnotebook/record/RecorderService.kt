@@ -12,6 +12,9 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -19,6 +22,7 @@ import androidx.core.content.ContextCompat
 import com.binarynest.nestnotebook.MainActivity
 import com.binarynest.nestnotebook.NestApp
 import com.binarynest.nestnotebook.R
+import com.binarynest.nestnotebook.core.Confusion
 import com.binarynest.nestnotebook.core.RecordingStatus
 import com.binarynest.nestnotebook.nest
 import java.io.File
@@ -47,6 +51,8 @@ sealed interface RecorderState {
         val level: Float,
         /** Another app has the microphone, so only silence is being recorded. */
         val silenced: Boolean,
+        /** Moments marked with "I'm lost" so far. */
+        val marks: Int,
     ) : RecorderState
 }
 
@@ -67,6 +73,8 @@ class RecorderService : Service() {
     private var runningSince = 0L
     private var paused = false
     private var silenced = false
+    private var marks = 0
+    private var lastMarkMs: Long? = null
     private val elapsedMs get() = elapsedBeforePause + if (paused) 0 else SystemClock.elapsedRealtime() - runningSince
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -85,6 +93,7 @@ class RecorderService : Service() {
             ACTION_PAUSE -> pause()
             ACTION_RESUME -> resume()
             ACTION_STOP -> finish(null)
+            ACTION_MARK -> mark()
             else -> if (recorder == null && !starting) stopSelf()
         }
         return START_NOT_STICKY
@@ -170,7 +179,7 @@ class RecorderService : Service() {
             }
             // Square root, so that quiet speech still moves the meter.
             val level = if (paused) 0f else kotlin.math.sqrt(r.maxAmplitude / 32767f)
-            mutableState.value = RecorderState.Active(notebookId, elapsedMs, paused, level, silenced)
+            mutableState.value = RecorderState.Active(notebookId, elapsedMs, paused, level, silenced, marks)
             if (++count % 100 == 0 && filesDir.usableSpace < MIN_FREE_TO_CONTINUE) {
                 finish("The phone is almost full, so the recording was stopped and saved.")
                 return
@@ -195,6 +204,36 @@ class RecorderService : Service() {
         runningSince = SystemClock.elapsedRealtime()
         paused = false
         updateNotification()
+    }
+
+    /** Saved at once, so that it survives a crash or a flat battery. */
+    private fun mark() {
+        if (recorder == null) {
+            // A leftover notification button.
+            if (!starting && state.value == RecorderState.Idle) stopSelf()
+            return
+        }
+        if (paused || starting) return
+        val at = elapsedMs
+        if (lastMarkMs?.let { at - it < Confusion.SAME_MOMENT_MS } == true) return
+        lastMarkMs = at
+        marks++
+        val id = recordingId
+        val repository = nest.repository
+        nest.scope.launch(Dispatchers.IO) { repository.addMark(id, at) }
+        vibrate()
+        updateNotification()
+    }
+
+    /** Lets the person feel that it worked, without looking at the phone. */
+    private fun vibrate() {
+        @Suppress("DEPRECATION")
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getSystemService(VibratorManager::class.java).defaultVibrator
+        } else {
+            getSystemService(Vibrator::class.java)
+        }
+        vibrator.vibrate(VibrationEffect.createOneShot(VIBRATION_MS, VibrationEffect.DEFAULT_AMPLITUDE))
     }
 
     private fun finish(message: String?) {
@@ -265,7 +304,15 @@ class RecorderService : Service() {
         return NotificationCompat.Builder(this, NestApp.CHANNEL_RECORDING)
             .setSmallIcon(R.drawable.ic_mic)
             .setContentTitle(if (paused) "Recording paused" else "Recording")
-            .setContentText(if (silenced) "Another app is using the microphone. Only silence is being recorded." else null)
+            .setContentText(
+                when {
+                    silenced -> "Another app is using the microphone. Only silence is being recorded."
+                    marks > 0 -> momentsMarked(marks)
+                    else -> null
+                },
+            )
+            // There is nothing private in it, and the buttons are needed on the lock screen.
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -279,6 +326,7 @@ class RecorderService : Service() {
                 if (paused) action(ACTION_RESUME, 1) else action(ACTION_PAUSE, 2),
             )
             .addAction(R.drawable.ic_stop, "Stop and save", action(ACTION_STOP, 3))
+            .addAction(R.drawable.ic_lost, "I'm lost", action(ACTION_MARK, 4))
             .build()
     }
 
@@ -290,6 +338,8 @@ class RecorderService : Service() {
         private const val ACTION_PAUSE = "pause"
         private const val ACTION_RESUME = "resume"
         private const val ACTION_STOP = "stop"
+        private const val ACTION_MARK = "mark"
+        private const val VIBRATION_MS = 60L
         private const val MIN_FREE_TO_START = 200L * 1024 * 1024
         private const val MIN_FREE_TO_CONTINUE = 120L * 1024 * 1024
         private const val MAX_RECORDING_MS = 12L * 60 * 60 * 1000
@@ -317,5 +367,8 @@ class RecorderService : Service() {
         fun pause(context: Context) = send(context, ACTION_PAUSE)
         fun resume(context: Context) = send(context, ACTION_RESUME)
         fun stop(context: Context) = send(context, ACTION_STOP)
+        fun mark(context: Context) = send(context, ACTION_MARK)
+
+        fun momentsMarked(n: Int) = if (n == 1) "1 moment marked" else "$n moments marked"
     }
 }

@@ -2,11 +2,12 @@
 
 ## What the unit tests cover
 
-`./gradlew test` runs 71 tests, without a phone or any API key:
+`./gradlew test` runs 82 tests, without a phone or any API key:
 
 - requests to all provider types, error messages and lost connections
 - transcript splitting, citations, search terms, task lists and audio parsing
 - prices, the monthly limit and the ElevenLabs credit
+- the passages, request and answer for moments marked with "I'm lost"
 - the database, its upgrades, and backup and restore
 - colour contrast in the light and dark themes
 
@@ -23,7 +24,7 @@ Go in order. Tests marked **costs money** use your API credit.
 | # | Do this | Expected | OK? |
 |---|---|---|---|
 | A1 | Open in Android Studio and let Gradle sync | Sync finishes without errors | |
-| A2 | Run `./gradlew test` (Windows: `gradlew test`) | 71 tests pass | |
+| A2 | Run `./gradlew test` (Windows: `gradlew test`) | 82 tests pass | |
 | A3 | Press Run | The app opens on "No notebooks yet" | |
 
 ### B. Notebooks and recording (no keys needed)
@@ -121,6 +122,26 @@ H1 to H6 are free. The others **cost money**.
 | H8 | Create a note, and compare the cost with your AI provider's usage page | About the same | |
 | H9 | Choose a second model for chat, then ask a question and create a note | Last requests shows the right model for each | |
 | H10 | Force stop the app while a transcription uploads, then open it | It continues or fails with a message. Last requests shows it only once | |
+
+### I. "I'm lost" (new in 0.3.0)
+
+I1 to I6 are free. The others **cost money**. I8 needs a known price for your AI model: see Settings → Spending.
+
+| # | Do this | Expected | OK? |
+|---|---|---|---|
+| I1 | Update from 0.2.0 | Everything is still there | |
+| I2 | While recording, press "I'm lost" twice in a row | One short vibration and "1 moment marked" | |
+| I3 | Lock the screen while recording. Open the recording's notification on the lock screen and press "I'm lost" | A vibration, without unlocking. The notification counts the moment | |
+| I4 | Mark, pause, press "I'm lost", resume, wait 15 seconds, mark | Nothing is marked while paused. Both times match what you hear | |
+| I5 | Force stop the app while recording, then open it | The recording and its marks are there | |
+| I6 | Open that recording before transcribing it | The marked times are listed and can be played | |
+| I7 | Turn off "Explain marked moments automatically" and transcribe | Nothing is explained until you press Explain in the Marked tab | |
+| I8 | Turn it on again and transcribe a recording with two marks | Both are explained within a few minutes. Spending shows one request for them | |
+| I9 | Read an explanation | It is about the right moment, its links work, and additions start with "Not from the lecture:" | |
+| I10 | Press "I get it now" | The moment moves down, and the count on the home screen goes down by one | |
+| I11 | Transcribe that recording again | The marks stay and are explained again, except those you understood | |
+| I12 | Set the limit to $0.01 and transcribe again, agreeing to go over once | The Marked tab says why nothing was explained, and Explain asks first | |
+| I13 | Export the transcript | It starts with the moments and their explanations | |
 
 ## If something fails
 

@@ -62,6 +62,25 @@ class SchemaTest {
     }
 
     @Test
+    fun upgradeFromVersion4KeepsDataAndMatchesANewDatabase() {
+        var fresh = emptyMap<String, Set<Any?>>()
+        database(Schema.create) { fresh = columns() }
+        database(SchemaV4.create) {
+            fill()
+            run("INSERT INTO usage(created_at, kind, provider, model, cost_micros) VALUES(1, 'AI', 'Gemini', 'm', 5)")
+            Schema.upgradeFrom(4).forEach { run(it) }
+            assertEquals(fresh, columns())
+            assertEquals(2, rows("SELECT id FROM recordings").size)
+            assertEquals(2, rows(Schema.SEARCH_SEGMENTS, "integral").size)
+            assertEquals(listOf(listOf<Any?>(5)), rows("SELECT cost_micros FROM usage"))
+            run("INSERT INTO marks(recording_id, at_ms, created_at) VALUES(1, 5, 1)")
+            assertEquals(listOf(listOf<Any?>("", 0)), rows("SELECT explanation, resolved FROM marks"))
+            run("DELETE FROM recordings WHERE id = 1")
+            assertEquals(0, rows("SELECT id FROM marks").size)
+        }
+    }
+
+    @Test
     fun deletingAFolderKeepsItsNotebooks() = database(Schema.create) {
         fill()
         run("INSERT INTO folders(id, name, created_at) VALUES(5, 'Term 1', 1)")
@@ -88,9 +107,10 @@ class SchemaTest {
         run("INSERT INTO segments(recording_id, idx, start_ms, end_ms, text, words) VALUES(1, 1, 9, 19, 'next', ''), (1, 3, 19, 29, 'later', '')")
         run("INSERT INTO annotations VALUES(1, 0, 1, 'why?'), (1, 1, 1, '')")
         run("INSERT INTO tasks(notebook_id, text, done, created_at, recording_id, segment_idx) VALUES(1, 'Linked', 0, 2, 1, 0), (2, 'Done', 1, 3, 1, 0)")
+        run("INSERT INTO marks(recording_id, at_ms, resolved, created_at) VALUES(1, 5, 0, 1), (1, 25, 1, 1), (1, 45, 0, 1)")
         val home = rows(Schema.HOME_RECORDINGS)
         assertEquals(listOf("B", "A"), home.map { it[2] })
-        assertEquals(listOf<Any?>("Maths", null, "integral next", 2, 1, 1), home[1].drop(8))
+        assertEquals(listOf<Any?>("Maths", null, "integral next", 2, 1, 1, 2), home[1].drop(8))
         assertEquals(listOf("Linked" to "Maths", "Homework" to "Maths", "Done" to "Physics"), rows(Schema.HOME_TASKS).map { it[2] to it[9] })
         run("UPDATE recordings SET deleted_at = 5 WHERE id = 2")
         run("UPDATE notebooks SET deleted_at = 5 WHERE id = 1")

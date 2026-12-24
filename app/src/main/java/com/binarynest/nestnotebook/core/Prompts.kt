@@ -21,10 +21,18 @@ enum class StudyTool(val label: String, val task: String) {
 }
 
 object Prompts {
-    fun system(notebook: Notebook, context: BuiltContext): String = buildString {
+    /** With [mayAdd], the answer may go beyond the sources as long as it says so. */
+    fun system(notebook: Notebook, context: BuiltContext, mayAdd: Boolean = false): String = buildString {
         append("You help a person study and work from their own recordings and notes in the notebook \"")
         append(notebook.name).append("\".\n\nRules:\n")
-        append("- Use only the sources below. If they don't contain the answer, say so plainly.\n")
+        append(
+            if (mayAdd) {
+                "- Work from the sources below. An example or background that isn't in them is allowed, but start every such sentence with " +
+                    "\"${Confusion.NOT_SAID}\" and give it no citation.\n"
+            } else {
+                "- Use only the sources below. If they don't contain the answer, say so plainly.\n"
+            },
+        )
         append("- After each claim, cite the source line by its tag in square brackets, exactly as shown, for example ")
         append("[r12-34] or [r12-34, r12-40]. Never invent a tag.\n")
         append("- Transcripts are machine-made and can contain mistakes. Point out a passage that seems garbled instead of guessing.\n")

@@ -36,6 +36,7 @@ object Backup {
         "segments" to listOf("recording_id", "idx", "speaker", "start_ms", "end_ms", "text", "words"),
         "speakers" to listOf("recording_id", "speaker", "name"),
         "annotations" to listOf("recording_id", "segment_idx", "highlighted", "comment"),
+        "marks" to listOf("recording_id", "at_ms", "explanation", "resolved", "created_at"),
         "notes" to listOf("id", "notebook_id", "title", "body", "ai", "updated_at", "deleted_at"),
         "tasks" to listOf("notebook_id", "text", "done", "created_at", "recording_id", "segment_idx"),
         "chat" to listOf("notebook_id", "from_user", "content"),
@@ -57,7 +58,7 @@ object Backup {
         }
         val where = when (table) {
             "recordings" -> " WHERE id NOT IN $RUNNING"
-            "segments", "speakers", "annotations" -> " WHERE recording_id NOT IN $RUNNING"
+            "segments", "speakers", "annotations", "marks" -> " WHERE recording_id NOT IN $RUNNING"
             else -> ""
         }
         return "SELECT $chosen FROM $table$where ORDER BY rowid"
@@ -178,6 +179,7 @@ object Backup {
         // These can cite notes that come later in the file.
         val newNotes = mutableListOf<Map<String, Any?>>()
         val newChat = mutableListOf<Map<String, Any?>>()
+        val newMarks = mutableListOf<Map<String, Any?>>()
 
         read(file) { table, v ->
             val old = long(v["id"])
@@ -200,6 +202,10 @@ object Backup {
                     val recording = recordingIds[long(v["recording_id"])]
                     if (recording in newRecordings) sql.insert(table, v + ("recording_id" to recording))
                 }
+                "marks" -> {
+                    val recording = recordingIds[long(v["recording_id"])]
+                    if (recording in newRecordings) newMarks += v + ("recording_id" to recording)
+                }
                 "notes" -> {
                     val notebook = notebookIds[long(v["notebook_id"])] ?: return@read
                     noteIds[old] = notes[listOf(notebook, long(v["updated_at"]))] ?: newId(table).also {
@@ -220,6 +226,7 @@ object Backup {
         fun relink(text: Any?) = Citations.renumber(text.toString(), { recordingIds[it] }, { noteIds[it] })
         newNotes.forEach { sql.insert("notes", it + ("body" to relink(it["body"]))) }
         newChat.forEach { sql.insert("chat", it + ("content" to relink(it["content"]))) }
+        newMarks.forEach { sql.insert("marks", it + ("explanation" to relink(it["explanation"] ?: ""))) }
         return RestoreCount(newNotebooks.size, newRecordings.size, newNotes.size)
     }
 }

@@ -21,6 +21,7 @@ import com.binarynest.nestnotebook.MainActivity
 import com.binarynest.nestnotebook.NestApp
 import com.binarynest.nestnotebook.R
 import com.binarynest.nestnotebook.core.ApiException
+import com.binarynest.nestnotebook.core.Confusion
 import com.binarynest.nestnotebook.core.Keyterms
 import com.binarynest.nestnotebook.core.RecordingStatus
 import com.binarynest.nestnotebook.core.ResponseLostException
@@ -97,6 +98,10 @@ class TranscribeWorker(context: Context, params: WorkerParameters) : CoroutineWo
             val segments = SegmentBuilder.build(result)
             if (segments.isEmpty()) return@withContext fail("No speech was found in this recording.")
             repository.saveTranscript(recordingId, segments)
+            settings.setExplainNote(recordingId, null)
+            if (settings.explainMarks && Confusion.waiting(repository.marks(recordingId)).isNotEmpty()) {
+                ExplainWorker.enqueue(applicationContext, recordingId, automatic = true)
+            }
             announce("Transcript ready", recording.title)
             Result.success()
         } catch (e: ResponseLostException) {

@@ -207,9 +207,18 @@ class SpendingTest {
         assertEquals(5 * DOLLAR, credit().total)
     }
 
-    private fun ask(server: String, price: TokenPrice? = TokenPrice(DOLLAR, 2 * DOLLAR), goOver: Boolean = false): String {
+    private fun ask(server: String, price: TokenPrice? = TokenPrice(DOLLAR, 2 * DOLLAR), goOver: Boolean = false, automatic: Boolean = false): String {
         val llm = ActiveLlm(ProviderPreset.GEMINI, "m", ProviderPreset.GEMINI.create(server, "k", "m"))
-        return guard.ask(llm, price, "system", listOf(LlmMessage(true, "question")), outputGuess = 1_000, goOver = goOver)
+        return guard.ask(llm, price, "system", listOf(LlmMessage(true, "question")), outputGuess = 1_000, goOver = goOver, automatic = automatic)
+    }
+
+    @Test
+    fun automaticQuestionsNeedAPriceAndTheLimit() {
+        // Port 1 has no server: anything sent would fail in another way.
+        assertThrows(PriceUnknownException::class.java) { ask("http://localhost:1", price = null, automatic = true) }
+        limit = 1
+        assertThrows(OverLimitException::class.java) { ask("http://localhost:1", automatic = true) }
+        assertEquals(0, store.rows.size)
     }
 
     @Test

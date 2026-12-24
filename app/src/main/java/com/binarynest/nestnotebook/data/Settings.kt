@@ -59,6 +59,9 @@ private object Vault {
     }
 }
 
+/** Why marked moments aren't explained. With [ask], the person has to decide about going over the monthly limit. */
+data class ExplainNote(val text: String, val ask: Boolean)
+
 /** What a request is for. A cheaper model is often good enough for chat. */
 enum class LlmPurpose { NOTES, CHAT }
 
@@ -189,6 +192,38 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("notify_transcript", true)
         set(value) = prefs.edit().putBoolean("notify_transcript", value).apply()
 
+    /** Whether moments marked with "I'm lost" are explained as soon as there is a transcript. */
+    var explainMarks: Boolean
+        get() = prefs.getBoolean("explain_marks", true)
+        set(value) = prefs.edit().putBoolean("explain_marks", value).apply()
+
+    private val explain = context.getSharedPreferences("explain", Context.MODE_PRIVATE)
+    private val mutableExplainNotes = MutableStateFlow(
+        explain.all.mapNotNull { (key, value) ->
+            val id = key.removePrefix(NOTE).takeIf { key.startsWith(NOTE) }?.toLongOrNull()
+            if (id != null && value is String) id to ExplainNote(value.drop(1), value.startsWith(ASK)) else null
+        }.toMap(),
+    )
+
+    /** By recording. */
+    val explainNotes: StateFlow<Map<Long, ExplainNote>> = mutableExplainNotes.asStateFlow()
+
+    @Synchronized
+    fun setExplainNote(recordingId: Long, note: ExplainNote?) {
+        explain.edit().run {
+            if (note == null) remove("$NOTE$recordingId") else putString("$NOTE$recordingId", (if (note.ask) ASK else " ") + note.text)
+        }.apply()
+        mutableExplainNotes.value = mutableExplainNotes.value.let { if (note == null) it - recordingId else it + (recordingId to note) }
+    }
+
+    /** True while the app waits for an explanation, so that one which Android stopped isn't paid for twice. */
+    fun explanationSent(recordingId: Long): Boolean = explain.getBoolean("sent_$recordingId", false)
+
+    fun setExplanationSent(recordingId: Long, sent: Boolean) {
+        // Written at once, because Android may stop the app at any moment.
+        explain.edit().run { if (sent) putBoolean("sent_$recordingId", true) else remove("sent_$recordingId") }.commit()
+    }
+
     var tourSeen: Boolean
         get() = prefs.getBoolean("tour_seen", false)
         set(value) = prefs.edit().putBoolean("tour_seen", value).apply()
@@ -254,5 +289,10 @@ class Settings(context: Context) {
     fun setOpenUsage(recordingId: Long, id: Long) {
         // Written at once, because Android may stop the app at any moment.
         prefs.edit().run { if (id > 0) putLong("usage_$recordingId", id) else remove("usage_$recordingId") }.commit()
+    }
+
+    private companion object {
+        const val NOTE = "note_"
+        const val ASK = "?"
     }
 }

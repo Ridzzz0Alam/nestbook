@@ -448,6 +448,7 @@ private fun FeedCard(item: HomeRecording, showNotebook: Boolean, onTranscribe: (
                 }
                 val counts = listOf(
                     Triple(R.drawable.ic_highlight, item.highlights, "highlight"),
+                    Triple(R.drawable.ic_lost, item.lost, "unclear moment"),
                     Triple(R.drawable.ic_comment, item.comments, "comment"),
                     Triple(R.drawable.ic_check, item.openTasks, "open task"),
                 ).filter { it.second > 0 }
